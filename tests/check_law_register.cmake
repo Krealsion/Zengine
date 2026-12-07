@@ -123,7 +123,7 @@ set(ZEN_VM_BECAUSE_MAX 3)
 set(ZEN_VM_APPLIED_FLOOR 103)
 set(ZEN_LAW_RECORD_FLAG_BYTES 4096)
 # The page budgets only cap size, and they are paused while the text is rewritten to the
-# documentation's design (Loom's contributor page on it, its section "The checks"): no page
+# documentation's design (CONTRIBUTING.md, "The registers under agents/"): no page
 # under agents/, no router and no AGENTS.md is held to its bytes, and tests/raised_budgets.txt is
 # not read. folder_map reads this switch too. The self-test still proves every budget's reading;
 # set it OFF and the budgets hold again. The line width, a law's length and the MEANS and DOES NOT
