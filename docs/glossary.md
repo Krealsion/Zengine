@@ -23,7 +23,7 @@ latest claim, which a weave's `loom::host::WaitSet` is) and *the letter* (`Prepa
   anyone who asks.
 - **Operator.** A named function in Zengine's catalog (`operator/`), native or composite, which Flow
   composes into weaves and a weave can run by name, such as `timer.normalize_delay`. It is where
-  Zengine keeps a rule too small to be a weave of its own and shared by many. One weave supplies it
+  Zengine keeps a rule that many share and that needs no weave of its own. One weave supplies it
   and one evaluator runs it, so every user of the rule gets the same answer.
 - **The host's one wait.** Loom's wait (`loom::host::Reactor`), where a host rests between turns of
   its bus. It wakes each weave that claimed something on it, when that thing is ready or its time

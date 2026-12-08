@@ -4,7 +4,7 @@
 supported, WL-PART-01, is retired on [participants](../../../agents/workshop/participants.md).
 
 **Retired.** No measured condition decides whether a piece is a weave of its own. The rule is
-Loom's, to split a piece until it is too small to be useful alone, and how to tell is
+Loom's, to split out a part because it is useful on its own, and how to tell is
 [Loom's best practice](https://github.com/Krealsion/Loom/blob/main/docs/contributing/best-practices.md#identifying-a-provided-function),
 which teaches by example rather than by measure. What follows is the decision as it was made.
 
