@@ -725,11 +725,11 @@ TEST_CASE("the desk's own showing that throws is its own failure: said in its wo
     // Applied or Declined, and says nothing.
     std::FILE* said = std::tmpfile();
     REQUIRE(said != nullptr);
-    const auto read_said = [said] {
-        std::fflush(said);
-        std::rewind(said);
+    const auto read_said = [](std::FILE* stream) {
+        std::fflush(stream);
+        std::rewind(stream);
         std::string text;
-        for (int c = std::fgetc(said); c != EOF; c = std::fgetc(said)) {
+        for (int c = std::fgetc(stream); c != EOF; c = std::fgetc(stream)) {
             text += static_cast<char>(c);
         }
         return text;
@@ -740,14 +740,14 @@ TEST_CASE("the desk's own showing that throws is its own failure: said in its wo
                       desk, []() -> bool { throw std::runtime_error("the seat could not be made"); },
                       said));
     CHECK(answer == loom::Weave::PublishedClaim::Failed);
-    CHECK(read_said() == "zengine-workshop: weave #42 could not show the presentation it was "
-                         "published, and Loom holds it -- the seat could not be made\n");
+    CHECK(read_said(said) == "zengine-workshop: weave #42 could not show the presentation it was "
+                             "published, and Loom holds it -- the seat could not be made\n");
     std::fclose(said);
     said = std::tmpfile();
     REQUIRE(said != nullptr);
     CHECK(show_own(desk, [] { return true; }, said) == loom::Weave::PublishedClaim::Applied);
     CHECK(show_own(desk, [] { return false; }, said) == loom::Weave::PublishedClaim::Declined);
-    CHECK(read_said().empty());
+    CHECK(read_said(said).empty());
     std::fclose(said);
 }
 

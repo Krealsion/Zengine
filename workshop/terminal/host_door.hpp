@@ -292,7 +292,8 @@ private:
 
 /// What the door may say: its three answers, to whoever asked, and the poke answers. It observes
 /// Loom's participants claim, for where a line can go. Who may ask it is the asker's grant, which
-/// the host gives Workshop alone (`allow_asking_terminal_door`).
+/// the host gives Workshop alone: its three rules to this role are in `workshop_grant`
+/// (`workshop/grant.cpp`).
 inline loom::Grant terminal_door_grant() {
     loom::Grant g;
     g.allow_to_any(TerminalActed::zen_name, TerminalActed::zen_version);
