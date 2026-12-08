@@ -2,9 +2,11 @@
 
 The guide for everyone who changes Zengine, a person or an agent: one reader with one path. Read
 [what any task needs](#what-any-task-needs) before any task; the sections after it are reference,
-read when a question needs it. Every page and comment is written to
-[the documentation's design](https://github.com/Krealsion/Loom/blob/main/docs/contributing/documentation-design.md),
-and [the recommended setup](https://github.com/Krealsion/Loom/blob/main/docs/contributing/recommended-setup.md)
+read when a question needs it. Every page and comment is written to Loom's
+[documentation's design](https://github.com/Krealsion/Loom/blob/main/docs/contributing/documentation-design.md),
+whose lessons hold here whole; where each kind of text lives in this repository is
+[where things live](#where-things-live), below.
+[The recommended setup](https://github.com/Krealsion/Loom/blob/main/docs/contributing/recommended-setup.md)
 helps you choose a machine, a clone and a harness. Both are Loom's, and so is the half of this
 guide the two repositories share, which the sections below link by address.
 
@@ -217,8 +219,11 @@ check quotes its filesystem with its wall clock. **s** a pointer carries only id
 the declaration; a member is `Struct::member`, an overload `name(Type)`. **t** a per-line sheet
 carries the whole pointer group; a file index is re-resolved after every write.
 
-The page budgets these registers and routers were held to are paused while the text is rewritten
-([the checks](https://github.com/Krealsion/Loom/blob/main/docs/contributing/documentation-design.md#the-checks)).
+The page budgets these registers and routers were held to only cap size, and they are paused
+while the text is rewritten to
+[the documentation's design](https://github.com/Krealsion/Loom/blob/main/docs/contributing/documentation-design.md),
+so a page can take the words its reader needs; a budget comes back, if at all, once the rewritten
+text shows what each kind of page needs.
 
 ## Ownership
 
