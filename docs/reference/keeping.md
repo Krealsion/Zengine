@@ -16,12 +16,12 @@ The guide is [keeping state](../keeping-state.md); the headers are
 | new code while the game runs | goes across | goes across |
 | a step back in time | goes back | goes back |
 | the workbench | shown, and can be changed | shown, and can be changed |
-| `load_game()` | comes back from the save | stays as it was last noted |
+| `load_game()` | comes back from the save | stays as it is |
 | another state of the same type | starts at its default | starts with what was last noted |
 | the program started again | gone, unless a save is loaded | there |
 
-What is remembered is noted every 120 pictures, whenever a state is made or taken away, and when the
-game is closed.
+What is remembered is noted every 120 pictures, whenever a state is made or taken away, before a
+save is loaded, and when the game is closed.
 
 ## What can be kept
 

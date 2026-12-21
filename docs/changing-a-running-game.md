@@ -34,9 +34,9 @@ Three things can happen, and none of them loses the game.
   ([keeping state](keeping-state.md#change-what-is-kept-as-the-game-grows)).
 - **It does not compile.** The first errors appear over the game, which goes on with the code it
   had.
-- **It throws.** When the game throws an exception, it stops and shows what was thrown. Mend the
-  code and save, and it goes on from there. A crash, such as writing past the end of an array, ends
-  the program.
+- **It throws.** When the game throws an exception, in a constructor or anywhere else, it stops and
+  shows what was thrown. Mend the code and save, and it goes on from there. A crash, such as writing
+  past the end of an array, ends the program.
 
 A picture, a font or a sound saved in the `assets` folder changes in the game at once, with nothing
 to build.

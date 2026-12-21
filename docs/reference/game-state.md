@@ -19,7 +19,10 @@ and `ZEN_GAME`. The guide is [making a game](../making-a-game.md); the headers a
 | `leave()` | when the state is taken away, before it goes; and for every state on the stack, from the top, when the game is over |
 
 What `ZEN_KEEP` and `ZEN_REMEMBER` name is put back after the constructor has run, so a constructor
-sees the defaults.
+sees the defaults. One that throws while new code, a load or a step back makes the states again
+loses nothing: the game stands still and shows what was thrown. After new code or a step back it
+goes on from there once the code is mended; after a load it goes on with the game that was being
+played.
 
 ## What a state has
 

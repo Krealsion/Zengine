@@ -84,6 +84,31 @@ public:
   }
 };
 
+bool broken = false; ///< the code as it stands has a mistake in it
+
+class Fragile : public GameState {
+public:
+  int count = 0, best = 0;
+  ZEN_KEEP(count);
+  ZEN_REMEMBER(best);
+  Fragile() {
+    if (broken) throw std::runtime_error("no such foe");
+    root.add<Text>("Count {}", &count);
+  }
+  void update(double) override {
+    ++count;
+    if (input.pressed(Key::B)) best = 100;
+    if (input.pressed(Key::S)) save_game();
+    if (input.pressed(Key::L)) load_game();
+  }
+};
+
+/// A state that begins with a Fragile over it, as a game begins from its menu.
+class Under : public GameState {
+public:
+  void start() override { push<Fragile>(); }
+};
+
 } // namespace
 
 ZEN_TEST("a game starts, draws, and answers a click") {
@@ -223,6 +248,72 @@ ZEN_TEST("words that point into a kept list say it still after new code, a load,
   all("after a step back");
   g.change("volume", 0.7);
   all("after a change");
+}
+
+ZEN_TEST("new code whose constructor throws loses nothing, and the game goes on once it is mended") {
+  broken = false;
+  Rehearsal<Under> g;
+  g.run(1);
+  const int count = g.state<Fragile>()->count;
+  const std::string then = g.snapshot();
+  for (const char* twice : {"new code", "and newer, as broken"}) {
+    broken = true;
+    g.reload();
+    g.step(2);
+    if (!g.sees("The game stopped") || !g.sees("no such foe"))
+      testing::failed(__FILE__, __LINE__, std::string(twice) + ": " + g.words());
+  }
+  broken = false;
+  g.reload();
+  g.step();
+  ZEN_CHECK_SAME(g.trouble(), std::string());
+  ZEN_CHECK_SAME(g.states(), 2);
+  ZEN_CHECK(g.state<Fragile>() && g.state<Fragile>()->count == count + 1);
+
+  broken = true; // a step back into it is no different
+  g.recall(then);
+  g.step();
+  ZEN_CHECK(g.sees("no such foe"));
+  broken = false;
+  g.reload();
+  g.step();
+  ZEN_CHECK(g.state<Fragile>() && g.state<Fragile>()->count == count + 1);
+}
+
+ZEN_TEST("a load that throws leaves the game that was being played") {
+  broken = false;
+  Rehearsal<Fragile> g;
+  g.press(Key::S);
+  g.run(1);
+  const int count = g.state<Fragile>()->count;
+  broken = true;
+  g.press(Key::L);
+  ZEN_CHECK(g.sees("no such foe"));
+  broken = false;
+  g.reload();
+  g.step();
+  ZEN_CHECK(g.state<Fragile>() && g.state<Fragile>()->count > count);
+}
+
+ZEN_TEST("a first state whose constructor throws says so on the screen, and begins once it is mended") {
+  broken = true;
+  Rehearsal<Fragile> g;
+  g.step(2);
+  ZEN_CHECK(g.sees("The game stopped") && g.sees("no such foe"));
+  broken = false;
+  g.reload();
+  g.step();
+  ZEN_CHECK(g.sees("Count 1"));
+}
+
+ZEN_TEST("a best score made a moment ago outlasts a load") {
+  broken = false;
+  Rehearsal<Fragile> g;
+  g.press(Key::S);
+  g.press(Key::B);
+  g.press(Key::L);
+  g.step();
+  ZEN_CHECK_SAME(g.state<Fragile>()->best, 100);
 }
 
 ZEN_TEST("a component can take itself out when clicked") {

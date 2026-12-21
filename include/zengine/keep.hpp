@@ -282,8 +282,9 @@ void Keeper::load(const Kept& from, T& value) {
 
 /// Remember these members of a state between runs of the game: a best score, the settings. They
 /// are kept as ZEN_KEEP keeps them too, and need no mention there, except that loading a save
-/// leaves them as they were last noted. They are noted every 120 pictures, when a state is made or
-/// taken away, and when the game is closed; a state that is made has what its type last noted.
+/// leaves them as they are. They are noted every 120 pictures, when a state is made or taken away,
+/// before a save is loaded, and when the game is closed; a state that is made has what its type
+/// last noted.
 #define ZEN_REMEMBER(...)                                                                          \
   friend struct ::zen::detail::KeepAccess;                                                         \
   void zen_remember(::zen::Keeper& zen_keeper) {                                                   \

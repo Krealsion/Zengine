@@ -307,7 +307,7 @@ void StageCore::step(const msg::Step& m) {
 }
 
 void StageCore::draw(std::int64_t step) {
-  if (_stack.empty()) return;
+  if (_stack.empty() && _trouble.empty()) return;
   Graphics g(_size, &_assets);
   msg::Picture picture;
   picture.step = step;
@@ -333,24 +333,28 @@ void StageCore::draw(std::int64_t step) {
     (void)g.take_ink();
     draw_trouble(g);
   }
-  Interface& ui = top()->_interface;
-  picture.cursor = std::int64_t(ui.cursor());
-  picture.wants_words = ui.wants_words();
-  // Half a second for a button to fade and a list to come to rest. Not while words are typed: the
-  // caret blinks.
-  picture.rests = !_trouble.empty() || (top()->rests && _still > 30 && !ui.wants_words());
   picture.ink = as_bytes(g.take_ink());
-  // The window's ways, once a state asks one, each time they change.
-  if (top()->window_ways != _ways_sent) {
-    msg::WindowWays ways = top()->window_ways;
-    top()->window_ways.hide = false;
-    _ways_sent = top()->window_ways;
-    _words.push_back([ways = std::move(ways)](loom::Mail& m) { m.send_to_role(role::screen, ways); });
-  }
-  if (auto copied = ui.take_copied()) {
-    _words.push_back([words = std::move(*copied)](loom::Mail& m) {
-      m.send_to_role(role::screen, msg::Copy{words});
-    });
+  if (GameState* const s = top()) {
+    Interface& ui = s->_interface;
+    picture.cursor = std::int64_t(ui.cursor());
+    picture.wants_words = ui.wants_words();
+    // Half a second for a button to fade and a list to come to rest. Not while words are typed: the
+    // caret blinks.
+    picture.rests = !_trouble.empty() || (s->rests && _still > 30 && !ui.wants_words());
+    // The window's ways, once a state asks one, each time they change.
+    if (s->window_ways != _ways_sent) {
+      msg::WindowWays ways = s->window_ways;
+      s->window_ways.hide = false;
+      _ways_sent = s->window_ways;
+      _words.push_back([ways = std::move(ways)](loom::Mail& m) { m.send_to_role(role::screen, ways); });
+    }
+    if (auto copied = ui.take_copied()) {
+      _words.push_back([words = std::move(*copied)](loom::Mail& m) {
+        m.send_to_role(role::screen, msg::Copy{words});
+      });
+    }
+  } else {
+    picture.rests = true; // its first state could not be made, and that is all there is to show
   }
   for (std::string& words : _assets.complaints()) {
     _words.push_back([words = std::move(words)](loom::Mail& m) {
@@ -398,6 +402,7 @@ void StageCore::note_remembered() {
 }
 
 Kept StageCore::kept() const {
+  if (_unmade) return *_unmade;
   Kept out(Kept::Map{});
   Kept::List states;
   for (const auto& s : _stack) {
@@ -424,8 +429,23 @@ Kept StageCore::kept() const {
 
 void StageCore::take_back(const Kept& from, bool input_too) {
   // Everything is made anew and then told what it was. New code, a save and a step back in time
-  // all come this way, so a state that survives one survives the others.
-  std::vector<std::unique_ptr<GameState>> before = std::exchange(_stack, {});
+  // all come this way, so a state that survives one survives the others. What it was before is
+  // put back when a state cannot be made.
+  if (!input_too) note_remembered(); // a best score made since it was last noted
+  struct Before {
+    StageCore& stage;
+    std::vector<std::unique_ptr<GameState>> stack;
+    Random random;
+    Input raw, input;
+    bool done = false;
+    ~Before() {
+      if (!done) {
+        std::swap(stage._stack, stack);
+        stage._random = random, stage._raw = raw, stage._input = input;
+      }
+      while (!stack.empty()) stack.pop_back();
+    }
+  } before{*this, std::exchange(_stack, {}), _random, _raw, _input};
   _moves.clear();
   _trouble.clear();
   Keeper k = Keeper::loading(from);
@@ -471,7 +491,17 @@ void StageCore::take_back(const Kept& from, bool input_too) {
     _stack.push_back(make(_first));
     top()->start();
   }
-  while (!before.empty()) before.pop_back();
+  before.done = true;
+}
+
+void StageCore::become(const char* doing, const Kept& from) {
+  // Until all of it is made, the game is what it was told to be and not what there is of it: code
+  // that throws in a constructor is mended, and takes the same game over.
+  _unmade = from;
+  guarded(doing, [&] {
+    take_back(from, true);
+    _unmade.reset();
+  });
 }
 
 void StageCore::recall(std::string_view kept) {
@@ -479,12 +509,16 @@ void StageCore::recall(std::string_view kept) {
   if (!from || !_begun) return;
   _over = false;
   _still = 0;
-  guarded("Going back", [&] { take_back(*from, true); });
+  become("Going back", *from);
 }
 
 void StageCore::change(const std::string& path, std::string_view kept) {
   const auto value = Kept::from_bytes(kept);
   if (!value || !_begun) return;
+  if (_unmade) {
+    if (Kept* at = _unmade->at(path)) *at = *value;
+    return;
+  }
   guarded("Changing a value", [&] {
     // Told to the state as it stands, without making it again, so nothing else is disturbed.
     Kept all = this->kept();
@@ -522,7 +556,7 @@ void StageCore::revive(std::string_view bytes) {
   k("height", _size.y);
   _assets = Assets(detail::path_of(_asset_folder));
   _begun = true;
-  guarded("Taking the game into its new code", [&] { take_back(*from, true); });
+  become("Taking the game into its new code", *from);
 }
 
 void StageCore::assets_changed() {

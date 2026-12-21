@@ -63,6 +63,8 @@ private:
   void draw(std::int64_t step);
   void draw_trouble(Graphics& g) const;
   void take_back(const Kept& from, bool input_too);
+  /// Be the game that was kept, or show why it cannot be made and go on keeping it.
+  void become(const char* doing, const Kept& from);
   void apply_load();
   void note_remembered();
   template <class F>
@@ -72,6 +74,7 @@ private:
   const detail::StateKind& _first;
   Window _window;
   std::vector<std::unique_ptr<GameState>> _stack;
+  std::optional<Kept> _unmade; ///< the game as it was told to be, while its states cannot be made
   std::vector<Move> _moves;
   std::vector<Words> _words;
   Input _raw, _input;
