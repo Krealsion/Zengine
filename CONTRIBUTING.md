@@ -22,7 +22,7 @@ for them at length. This page holds what is true for Zengine.
 | `examples` | one small game for each thing a guide shows |
 | `games` | pong, which the tests of the player also use |
 | `starter` | the project a person copies to begin |
-| `tests` | the engine's own tests, and the checks on the pages |
+| `tests` | the engine's own tests, and the checks on the pages and the starter |
 | `third_party` | what others made, under licences of its own; it stays as it came |
 
 ## Build and test

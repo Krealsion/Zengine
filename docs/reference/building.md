@@ -22,7 +22,7 @@ zen_add_game(<name> <sources...> [ASSETS <folder>] [WEAVES <target>=<role> ...])
 |---|---|
 | `<name>` | the program to run while the game is being made; it loads the game's code, and takes in new code as it is built |
 | `<name>-code` | that code, as a Loom weave; build it from an IDE and a running game takes it in just the same |
-| `<name>-ship` | the game as it is handed out, in `<build folder>/ship/<name>`: one program with its code and assets, and nothing that watches or builds. It is built only when asked for |
+| `<name>-ship` | the game as it is handed out, in `<build folder>/ship/<name>`: one program with its code, its assets and a `licences` folder, and nothing that watches or builds. It is built only when asked for |
 
 `ASSETS` is the folder the game's files are in. Without it, that is `assets` beside the
 `CMakeLists.txt`, when there is one. `WEAVES` names other weaves the game speaks with, each with the
@@ -93,4 +93,5 @@ runs it with whatever follows the name.
 
 You should now be able to put a game, its weaves and its tests in a project of your own, and to
 start a game in the state and at the moment you want to look at. If a build does not find Zengine or
-Loom, the two paths to look at are the starter's `ZENGINE` and `ZENGINE_LOOM_DIR`.
+Loom, the two paths to look at are the one in the starter's `set(ZENGINE` line and
+`ZENGINE_LOOM_DIR`.

@@ -236,14 +236,16 @@ about the other side.
 ## Hand the game to somebody
 
 `zen_add_game(my-game ...)` also makes a target called `my-game-ship`: the game as other people get
-it, with its code inside the program, its assets beside it, and none of the tools for changing it.
+it, with its code inside the program, its assets and the licences beside it, and none of the tools
+for changing it.
 
 ```powershell
 cmake --build build --config Release --target my-game-ship
 ```
 
-The whole of it is then in `build/ship/my-game`, ready to be put in a zip file. Read the
-[licence](../README.md#licence) before you hand it to anyone.
+The whole of it is then in `build/ship/my-game`, ready to be put in a zip file. Keep its `licences`
+folder with it, and read [what else the licence asks](../README.md#when-you-hand-a-game-to-somebody)
+before you hand it to anyone.
 
 ## Closing summary
 

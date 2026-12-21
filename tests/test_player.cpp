@@ -293,6 +293,13 @@ ZEN_TEST("a game in a folder with any letters in its name runs, with its files, 
   ZEN_CHECK(fs::exists(here / u8"\u672c.png"));
 }
 
+ZEN_TEST("a game that is handed out has the licences of all that is in it") {
+  const fs::path licences = fs::path(PONG_SHIP).parent_path() / "licences";
+  for (const char* file : {"LICENSE", "THIRD_PARTY_NOTICES.md", "third_party/Basic/OFL.txt", "third_party/SDL3/LICENSE.txt"})
+    if (!fs::exists(licences / file) || fs::file_size(licences / file) == 0) testing::failed(__FILE__, __LINE__, file);
+}
+
+
 ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in that pane's own pixels") {
   ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
   {

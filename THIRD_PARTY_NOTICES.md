@@ -1,7 +1,7 @@
 # Third-party notices
 
-Zengine is licensed under the AGPL-3.0 (`LICENSE`). It carries two things others made, each under
-its own licence:
+Zengine is licensed under the AGPL-3.0-only (`LICENSE`). It carries two things others made, each
+under its own licence:
 
 | What | Licence | Where it is | Licence text |
 |---|---|---|---|
@@ -11,4 +11,5 @@ its own licence:
 Some of SDL3's headers (`SDL_egl.h` and the `SDL_opengl*` ones) hold OpenGL and EGL declarations
 from the Khronos Group and Mesa. Their notices are at the top of each part of those files.
 
-The Basic font is also built into every program made with Zengine.
+The Basic font is also built into every program made with Zengine. A game that is handed out has
+SDL3 beside it, and this file and each licence it names in its `licences` folder.

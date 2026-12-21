@@ -9,7 +9,8 @@
 #   pong-code   that code. The program has it built when a source file is saved; build it
 #               yourself, from an IDE say, and it is taken in just the same.
 #   pong-ship   the game as it is handed to people: one program with the code in it, its assets,
-#               and nothing that watches or builds. It ends up in <build>/ship/pong.
+#               the licences of what is in it, and nothing that watches or builds. It ends up in
+#               <build>/ship/pong.
 #
 # ASSETS <folder>   the files the game reads by name; `assets` beside the CMakeLists.txt, when
 #                   there is one, unless told otherwise
@@ -92,6 +93,7 @@ function(zen_add_game name)
     target_link_options(${name}-ship PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
   endif()
   zen_detail_copy_sdl(${name}-ship)
+  zen_detail_copy_licences(${name}-ship)
   if(game_ASSETS)
     add_custom_command(TARGET ${name}-ship POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${game_ASSETS}" "$<TARGET_FILE_DIR:${name}-ship>/assets")
@@ -146,6 +148,17 @@ function(zen_detail_utf8_names name)
   if(MSVC)
     target_sources(${name} PRIVATE "${ZENGINE_DIR}/cmake/utf8.manifest")
   endif()
+endfunction()
+
+# What the licences ask to go with a program that has Zengine in it, in the folders where the
+# notices say each is.
+function(zen_detail_copy_licences name)
+  set(to "$<TARGET_FILE_DIR:${name}>/licences")
+  add_custom_command(TARGET ${name} POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${to}/third_party/Basic" "${to}/third_party/SDL3"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ZENGINE_DIR}/LICENSE" "${ZENGINE_DIR}/THIRD_PARTY_NOTICES.md" "${to}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ZENGINE_DIR}/third_party/Basic/OFL.txt" "${to}/third_party/Basic"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ZENGINE_DIR}/third_party/SDL3/LICENSE.txt" "${to}/third_party/SDL3")
 endfunction()
 
 function(zen_detail_copy_sdl name)

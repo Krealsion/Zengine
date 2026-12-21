@@ -120,7 +120,23 @@ Loom is built from its source along with Zengine, and there are two ways to it.
 
 ## Licence
 
-Zengine is licensed under the AGPL-3.0 ([LICENSE](LICENSE)), as Loom is, and a game made with
-Zengine has both in it. Read that licence before you hand a game to anyone. What others made, in
-[third_party](third_party), is under licences of its own:
+Copyright (c) 2026 Joshua DeMoss.
+
+Zengine is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only),
+unless a file or directory states otherwise. [LICENSE](LICENSE) is its whole text. Loom is licensed
+the same way. What others made, in [third_party](third_party), stays under licences of its own:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### When you hand a game to somebody
+
+A game made with Zengine has Zengine and Loom in it, so it is handed on under the AGPL-3.0-only as
+well. This is what that asks of you, in short; LICENSE is what counts.
+
+- **Leave the `licences` folder with the game.** The [build puts it
+  there](docs/making-a-game.md#hand-the-game-to-somebody), beside the program. It holds Zengine's
+  licence, the notices, and the licences of SDL3 and of the font that is in every game.
+- **Give its source too**, or say where to get it: your game's, and Zengine's and Loom's as you
+  built it with them, with any change you made. Whoever uses a changed copy over a network is
+  offered that source as well.
+- **Add what else is in the game.** A font, a sound or a library that somebody else made comes with
+  terms of its own, and its licence belongs in the same folder.
