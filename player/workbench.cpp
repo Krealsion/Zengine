@@ -211,7 +211,10 @@ TextBox* Workbench::edit_box() const {
 
 void Workbench::begin_edit(const Row& row) {
   _editing = row.path;
-  _edited = row.value->as_text() ? *row.value->as_text() : row.value->in_words();
+  // A number as it is, and not rounded as it is shown.
+  _edited = row.value->as_text()    ? *row.value->as_text()
+            : row.value->is_whole() ? row.value->in_words()
+                                    : std::format("{}", row.value->as_number().value_or(0));
   if (TextBox* box = edit_box()) {
     box->focus();
     box->select_all();
@@ -229,9 +232,13 @@ void Workbench::end_edit() {
   if (was && was->is_text()) {
     set(_editing, Kept(_edited));
   } else if (was) {
+    const char *from = _edited.data(), *end = from + _edited.size();
+    std::int64_t whole = 0;
     double v = 0;
-    const auto r = std::from_chars(_edited.data(), _edited.data() + _edited.size(), v);
-    if (r.ec == std::errc{}) set(_editing, was->is_whole() ? Kept(std::int64_t(std::llround(v))) : Kept(v));
+    if (const auto r = std::from_chars(from, end, whole); was->is_whole() && r.ec == std::errc{} && r.ptr == end)
+      set(_editing, Kept(whole)); // by way of a double it could come out as another
+    else if (std::from_chars(from, end, v).ec == std::errc{})
+      set(_editing, was->is_whole() ? Kept(std::int64_t(std::llround(v))) : Kept(v));
   }
   _editing.clear();
 }

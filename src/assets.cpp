@@ -15,6 +15,11 @@ std::string detail::utf8(const std::filesystem::path& path) {
   return {s.begin(), s.end()};
 }
 
+std::string detail::no_picture(const std::string& name, bool there) {
+  return there ? "The picture " + name + " could not be read: it has to be a whole .png, and not an interlaced one."
+               : "There is no picture called " + name + ".";
+}
+
 std::optional<std::string> Assets::read(const std::string& name) const {
   std::ifstream in(_folder / detail::path_of(name), std::ios::binary);
   if (name.empty() || !in) return std::nullopt;
@@ -44,7 +49,7 @@ Vector2 Assets::image_size(const std::string& name) {
     if (size) {
       found->second = Vector2(size->first, size->second);
     } else {
-      _complaints.push_back("The picture " + name + " could not be read.");
+      _complaints.push_back(detail::no_picture(name, bytes.has_value()));
     }
   }
   return found->second;

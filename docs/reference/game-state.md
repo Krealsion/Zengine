@@ -93,7 +93,8 @@ what each may be, under `WindowWays`.
 | `wave` | `Square` | or `Sine`, `Triangle`, `Saw`, `Noise` |
 | `volume` | 1 | how loud |
 
-Sound stops while the game is paused or its window is hidden.
+Sound stops while the game is paused or its window is hidden. A sound that is told a number that is
+none, such as the quotient of zero by zero, is not played, and the console says which.
 
 ## Saves
 

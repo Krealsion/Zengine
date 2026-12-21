@@ -12,6 +12,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace zen {
@@ -29,6 +30,8 @@ public:
              Assets& assets, bool pixelated);
   /// Read pictures again: their files changed.
   void forget_pictures();
+  /// What could not be drawn since the last call, and why.
+  std::vector<std::string> complaints() { return std::exchange(_complaints, {}); }
   /// How many triangles the last frame came to.
   std::size_t triangles() const { return _drawn; }
   /// A new frame: what was not drawn for a while of the patterns and shaders made is let go.
@@ -90,6 +93,7 @@ private:
     int width = 0, height = 0;
   };
   std::map<std::string, Picture> _pictures;
+  std::vector<std::string> _complaints;
   /// A pattern's or a shader's pixels, made for a box of one size, kept while it is drawn.
   struct Made {
     SDL_Texture* texture = nullptr;

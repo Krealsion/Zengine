@@ -499,9 +499,10 @@ void Painter::image(const Mark& m, const Placement& at, Assets& assets, bool pix
       p.width = read->width, p.height = read->height;
       p.texture = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
                                     read->width, read->height);
+      if (!p.texture) _complaints.push_back("The picture " + m.text + " could not be drawn: " + SDL_GetError());
       SDL_UpdateTexture(p.texture, nullptr, read->pixels.data(), read->width * 4);
     } else {
-      (void)assets.image_size(m.text); // which says what is wrong
+      _complaints.push_back(detail::no_picture(m.text, bytes.has_value()));
     }
   }
   const Vector2 corners[] = {at({m.box.left(), m.box.top()}), at({m.box.right(), m.box.top()}),
@@ -582,7 +583,11 @@ void Painter::shade(const Mark& m, const Placement& at) {
   if (!made.texture && made.drawn_at < 0) {
     std::string problem;
     made.shader = Shader::compile(m.text, &problem);
-    if (!made.shader) made.drawn_at = 0; // tried once; the view says what is wrong with it
+    if (!made.shader) {
+      made.drawn_at = 0; // tried once
+      _complaints.push_back(std::format("A shader could not be read: {}. It begins \"{}\".", problem,
+                                        m.text.substr(0, m.text.find('\n'))));
+    }
     if (made.shader) {
       made.texture =
           SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h);

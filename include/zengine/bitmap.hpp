@@ -24,7 +24,7 @@ struct Bitmap {
 
 /// The picture in a PNG file's bytes, or nothing when they are not one this can read. It reads
 /// every kind of PNG except the interlaced; one with sixteen bits to a channel comes out with
-/// eight.
+/// eight, and one colour marked clear in a picture without a palette comes out solid.
 std::optional<Bitmap> read_png(std::string_view bytes);
 /// A PNG file's bytes.
 std::string write_png(const Bitmap& picture);

@@ -7,7 +7,9 @@
 #include <zengine/rehearsal.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <thread>
 
 using namespace zen;
@@ -55,6 +57,13 @@ Player::Options built_in(const Folder& folder) {
 
 Player::Event key(double at, Key k) { return {at, {std::int64_t(Event::Kind::KeyDown), std::int64_t(k), 0, 0, ""}, {}}; }
 
+/// How many times the player said something with all of these words in it.
+int times_said(const Player& player, std::initializer_list<const char*> words) {
+  return int(std::count_if(player.said().begin(), player.said().end(), [&](const msg::Note& n) {
+    return std::all_of(words.begin(), words.end(), [&](const char* w) { return n.words.find(w) != std::string::npos; });
+  }));
+}
+
 class Remembers : public GameState {
 public:
   int best = 0;
@@ -64,6 +73,28 @@ public:
     if (input.pressed(Key::S)) save_game("");
   }
 };
+class Breaks : public GameState {
+public:
+  void update(double) override {
+    if (time() > 0.05) throw std::runtime_error("it broke");
+  }
+};
+class Quiet : public GameState {};
+class Lacks : public GameState {
+public:
+  Lacks() { root.add<Image>("also none.png"); }
+  void draw(Graphics& g) override {
+    g.draw_image("none.png", {0, 0, 20 + time(), 20});
+    g.fill_shader({0, 0, 30 + 100 * time(), 30}, "r = sin(");
+  }
+};
+class Exact : public GameState {
+public:
+  double third = 1.0 / 3;
+  std::int64_t many = 9007199254740993; // one more than a double can say
+  ZEN_KEEP(third, many);
+};
+
 struct Wisher : loom::WeaveBase<Wisher, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::WindowWish, msg::Picture>> {
   void on(const msg::Note&, loom::Mail&) {}
 };
@@ -185,6 +216,40 @@ ZEN_TEST("a save with no name leaves what is remembered as it was") {
   };
   ZEN_CHECK_SAME(run({key(0.1, Key::B), key(2.5, Key::S)}), 100); // after it was noted
   ZEN_CHECK_SAME(run({}), 100);
+}
+
+ZEN_TEST("a game that broke ends its program with an error, and one that did not, without") {
+  const Folder folder;
+  for (const bool breaks : {false, true}) {
+    Player::Options o = breaks ? built_in<Breaks>(folder) : built_in<Quiet>(folder);
+    o.after = 0.3;
+    ZEN_CHECK_SAME(Player(std::move(o)).run() != 0, breaks);
+  }
+}
+
+ZEN_TEST("a picture and a shader that cannot be read say why, once each") {
+  const Folder folder;
+  Player::Options o = built_in<Lacks>(folder);
+  o.after = 0.5;
+  Player player(std::move(o));
+  player.run();
+  ZEN_CHECK_SAME(times_said(player, {" none.png"}), 2);
+  ZEN_CHECK_SAME(times_said(player, {"also none.png"}), 1);
+  ZEN_CHECK_SAME(times_said(player, {"shader", "sin("}), 1);
+}
+
+ZEN_TEST("Enter on a number in the workbench leaves it exactly as it was") {
+  const Folder folder;
+  Player::Options o = built_in<Exact>(folder);
+  o.width = 1400, o.height = 600;
+  o.workbench = true;
+  o.script = {{0.2, {}, "0.333333"}, key(0.5, Key::Enter), {0.8, {}, "9007199254740993"}, key(1.1, Key::Enter)};
+  o.after = 1.5;
+  Player player(std::move(o));
+  player.run();
+  const Kept kept = player.now();
+  ZEN_CHECK(kept.at("states/0/kept/third")->as_number() == 1.0 / 3);
+  ZEN_CHECK_SAME(kept.at("states/0/kept/many")->as_whole().value_or(0), 9007199254740993);
 }
 
 ZEN_TEST("a game in a folder with any letters in its name runs, with its files, made or handed out") {
@@ -325,6 +390,40 @@ ZEN_TEST("sounds are mixed on their sides, take each other's channel, and end") 
     ZEN_CHECK(heard.x > 0.1 && heard.y == 0); // the second in place of the first
     (void)loudest(6);
     ZEN_CHECK(loudest(0.5).x > 0.1); // and round again
+  }
+  SDL_Quit();
+}
+
+ZEN_TEST("a sound whose numbers are not numbers is refused in words") {
+  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  ZEN_CHECK(SDL_Init(SDL_INIT_AUDIO));
+  {
+    Assets assets;
+    loom::Switchboard bus;
+    auto audience = std::make_unique<detail::Audience>();
+    const detail::Audience& said = *audience;
+    loom::Grant grant = loom::emit_default_grant(*audience);
+    const loom::WeaveId from = bus.register_weave(std::move(audience), std::move(grant), std::string(role::conductor));
+    auto made = std::make_unique<Sounder>(&assets, false);
+    Sounder& sounder = *made;
+    const loom::WeaveId id = bus.register_weave(std::move(made), loom::emit_default_grant(sounder), std::string(role::sound));
+    const double nan = std::nan(""), forever = std::numeric_limits<double>::infinity();
+    const msg::PlaySound good{.from = 440, .to = 440, .seconds = 0.2};
+    std::size_t refused = 0;
+    for (double msg::PlaySound::*which : {&msg::PlaySound::seconds, &msg::PlaySound::pitch, &msg::PlaySound::from,
+                                          &msg::PlaySound::to, &msg::PlaySound::side, &msg::PlaySound::volume}) {
+      for (const double odd : {nan, forever}) {
+        msg::PlaySound m = good;
+        m.*which = odd;
+        bus.send(id, loom::Message(loom::to_value(m), from));
+        bus.drain_until_idle();
+        sounder.pause(true);
+        std::vector<float> out(960);
+        sounder.mix(out.data(), 480);
+        ZEN_CHECK(std::all_of(out.begin(), out.end(), [](float f) { return f == 0; }));
+        ZEN_CHECK_SAME(said.notes.size(), ++refused);
+      }
+    }
   }
   SDL_Quit();
 }

@@ -21,6 +21,8 @@ namespace detail {
 /// name, and a path as one.
 std::filesystem::path path_of(std::string_view name);
 std::string utf8(const std::filesystem::path& path);
+/// What is said of a picture that cannot be shown, whose file is there or is not.
+std::string no_picture(const std::string& name, bool there);
 } // namespace detail
 
 class Assets {

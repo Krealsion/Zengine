@@ -35,7 +35,7 @@ is how much room it takes.
 `draw_image(name, box, tint)` stretches a `.png` from the assets over the box.
 `draw_image(name, source, box, tint)` draws the part `source` of it, in the picture's own pixels, as
 for a sheet of frames. `image_size(name)` is how big it is. A picture that cannot be read is drawn
-as a pink box.
+as a pink box, and the workbench and the console say why, once.
 
 ## Changing how things are drawn
 
@@ -83,7 +83,8 @@ b = mix(0.3, 0.9, y)
 
 A shader is worked out by the processor, at a third of the box's pixels or fewer, and smoothed. `t`
 is the program's own time: it goes on while the game is paused. A shader that cannot be read is
-drawn as a pink box, and `Shader::compile(source, &problem)` says why, in a test or anywhere else.
+drawn as a pink box, and the workbench and the console say why, once. `Shader::compile(source,
+&problem)` says it too, in a test or anywhere else.
 
 ## Fonts
 
@@ -105,7 +106,8 @@ The assets folder is `assets`, beside the `CMakeLists.txt` with the game, unless
 `"fonts/Title.ttf"`.
 
 `Bitmap` holds a picture as pixels, and `read_png`, `write_png` and `png_size` turn it into a `.png`
-file's bytes and back. A `.png` may be of any kind but interlaced.
+file's bytes and back. A `.png` may be of any kind but interlaced. It is clear where its alpha or
+its palette says so; one colour marked clear in a picture that has neither is drawn as it is.
 
 ## For a test
 

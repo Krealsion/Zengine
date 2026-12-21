@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,8 @@ private:
   std::vector<Mark> banner();
   void say(const std::string& words, bool trouble);
   void write_down(msg::Note note);
+  /// Write down what went wrong, unless it was said already.
+  void complain(const std::string& words);
   void write_picture(const std::filesystem::path& file, const Bitmap& picture);
   bool developing() const { return _options.recipe.has_value(); }
 
@@ -138,6 +141,7 @@ private:
   double _status_until = 0;
   std::vector<msg::Note> _notes; ///< for the workbench
   std::deque<msg::Note> _said;
+  std::set<std::string> _complained; ///< what went wrong, since the code and the assets are as they are
   double _played = 0; ///< seconds since it began, also those in which the game rested
   std::size_t _scripted = 0;
   bool _script_in_bench = false;

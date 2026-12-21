@@ -81,8 +81,9 @@ A game's program takes these. `--help` lists them.
 | `move` | a place |
 | `wheel` | notches, more than 0 for up |
 
-The program exits with 0 when the game is over, also when the game threw something, and with 1 when
-it could not begin or was told something it does not know. To check a game, use a
+The program exits with 0 when the game is over, and with 1 when it ended standing still because the
+game had thrown something, could not begin, or was told something it does not know. To check a game,
+use a
 [test](../testing-a-game.md).
 
 `.\play <name>` at the top of Zengine's repository builds one of the games or examples there and

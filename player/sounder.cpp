@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <utility>
 
 namespace zen {
 
@@ -121,6 +123,14 @@ std::shared_ptr<const Sounder::Samples> Sounder::synthesize(const msg::PlaySound
 }
 
 void Sounder::on(const msg::PlaySound& m, loom::Mail& mail) {
+  const std::pair<const char*, double> numbers[] = {{"seconds", m.seconds}, {"pitch", m.pitch}, {"volume", m.volume},
+                                                    {"side", m.side}, {"from", m.from}, {"to", m.to}};
+  for (const auto& [name, number] : numbers) {
+    if (std::isfinite(number)) continue;
+    const std::string what = m.file.empty() ? std::string("A tone") : "The sound " + m.file;
+    mail.send_to_role(role::conductor, msg::Note{std::format("{} was not played: its {} is {}.", what, name, number), true});
+    return;
+  }
   Voice v;
   if (m.file.empty()) {
     v.samples = synthesize(m);

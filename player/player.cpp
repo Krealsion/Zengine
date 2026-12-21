@@ -196,6 +196,7 @@ bool Player::renew(Loaded& w) {
     begin(); // it keeps its place, and is told again what it does not carry with it
   }
   w.running = fresh;
+  _complained.clear();
   std::error_code ignored;
   if (before != fresh) fs::remove(before, ignored);
   if (w.role == role::game) {
@@ -228,6 +229,7 @@ void Player::look_for_new_code() {
     _assets.forget();
     _screen->painter().forget_pictures();
     _sounder->forget_files();
+    _complained.clear();
     tell(_game, msg::AssetsChanged{});
     _fresh = true;
   }
@@ -256,6 +258,10 @@ void Player::write_down(msg::Note note) {
   if (_bench_open || _notes.size() < 200) _notes.push_back(note);
   _said.push_back(std::move(note));
   if (_said.size() > 200) _said.pop_front();
+}
+
+void Player::complain(const std::string& words) {
+  if (_complained.insert(words).second) write_down({words, true});
 }
 
 Kept Player::now() {
@@ -507,7 +513,10 @@ int Player::run() {
     else if (times > 0) step_game(times);
     if (_bench_open && (times > 0 || _options.headless)) step_workbench();
 
-    for (msg::Note& n : std::exchange(_conductor->notes, {})) write_down(std::move(n));
+    for (msg::Note& n : std::exchange(_conductor->notes, {})) {
+      if (n.trouble) _complained.insert(n.words);
+      write_down(std::move(n));
+    }
     if (_conductor->quit) break;
     if (!_replay.empty() && _replayed >= _replay.size() && !std::exchange(ended_replay, true)) {
       std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
@@ -525,6 +534,8 @@ int Player::run() {
       Bitmap picture;
       _screen->show(over, _picture_wanted || for_file ? &picture : nullptr);
       _draw_ms = lerp(_draw_ms, _screen->paint_ms(), 0.1);
+      for (const std::string& words : _screen->painter().complaints()) complain(words);
+      for (const std::string& words : _assets.complaints()) complain(words);
       if (for_file) write_picture(_options.picture, picture);
       if (std::exchange(_picture_wanted, false) && !_options.saves.empty()) {
         std::error_code ignored;
@@ -553,6 +564,7 @@ int Player::run() {
   }
 
   tell(_game, msg::Closing{});
+  for (msg::Note& n : std::exchange(_conductor->notes, {})) write_down(std::move(n));
   if (!_options.record.empty()) {
     std::ofstream out(_options.record, std::ios::binary);
     const std::string bytes = _recording.to_bytes();
@@ -560,7 +572,9 @@ int Player::run() {
     std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
                 fingerprint(held_by(_bus, _game).kept).c_str());
   }
-  return 0;
+  const Kept ended = now();
+  const Kept* trouble = ended.find("trouble");
+  return trouble && trouble->as_text() && !trouble->as_text()->empty() ? 1 : 0;
 }
 
 } // namespace zen
