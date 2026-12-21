@@ -42,6 +42,10 @@ build it.
 [The reference](reference/README.md) has a page for each part of Zengine, and a table of every
 header.
 
+## Changing Zengine
+
+[Contributing](../CONTRIBUTING.md) says how to build it, test it and send a change.
+
 ## Closing summary
 
 You should now know which page to open. If none of them has your question, the page is missing, and

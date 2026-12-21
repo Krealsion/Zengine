@@ -87,6 +87,7 @@ cmake --build build --config Release --parallel
 | change a game while it runs, and go back in time | [Changing a running game](docs/changing-a-running-game.md) |
 | check a game without playing it | [Testing a game](docs/testing-a-game.md) |
 | know exactly what a call does | [Reference](docs/reference/README.md) |
+| change Zengine itself | [Contributing](CONTRIBUTING.md) |
 
 ## How Loom comes in
 

@@ -1,0 +1,122 @@
+# Contributing
+
+## Summary
+
+This page is for everyone who changes Zengine, a person or an agent. It says how to build and test
+it, what a change has to show, how text is written here, and how a change is sent. To make a game
+with Zengine you need none of it: [making a game](docs/making-a-game.md) is the page for that.
+
+Zengine works by the same rules as [Loom](https://github.com/Krealsion/Loom), which it stands on,
+and [Loom's guide](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md) gives the reasons
+for them at length. This page holds what is true for Zengine.
+
+## Where things live
+
+| Folder | What is in it |
+|---|---|
+| `include/zengine` | everything a game includes; its comments are documentation for a stranger |
+| `src` | the engine: states, components, drawing, fonts, what is kept. It opens no window |
+| `player` | the program around a game: the window, the sound, the saves, the workbench, the rebuilding |
+| `cmake` | the functions a project uses, and the commit of Loom that Zengine is built with |
+| `docs` | the guides and the [reference](docs/reference/README.md) |
+| `examples` | one small game for each thing a guide shows |
+| `games` | pong, which the tests of the player also use |
+| `starter` | the project a person copies to begin |
+| `tests` | the engine's own tests, and the checks on the pages |
+| `third_party` | what others made, under licences of its own; it stays as it came |
+
+## Build and test
+
+You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
+newer, and Git. From the top of a clone:
+
+```powershell
+cmake -S . -B build
+```
+```powershell
+cmake --build build --config Release --parallel
+```
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The first configure fetches Loom at the commit in
+[cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). To build with a Loom of your own, add
+`-DZENGINE_LOOM_DIR=<folder>` to the first command.
+
+One test program takes words, and runs the tests whose names hold one of them:
+`.\build\tests\Release\test-stage.exe save`.
+
+Every test runs on your own machine, and nothing runs them for you after a push. So say in the pull
+request what you ran, at which commit, and with which compiler. A green says that nothing
+complained: look too at whether the test that matters was among those that ran.
+
+## Make a change
+
+- **Start from the current `main`**, on a branch for one thing. Open an issue before a large change,
+  so that its direction is agreed first.
+- **Show it red, then green.** Write the test first and watch it fail on the unchanged code, for the
+  reason you are there. Then mend the code. A test that has never failed has not shown that it
+  catches anything. What a player does is tested with a [rehearsal](docs/testing-a-game.md); a
+  change to the window, the sound or the rebuilding, in `tests/test_player.cpp`.
+- **Try it by hand** when it can be seen or felt, with `.\play pong` or an example, and change the
+  game's code while it runs: a game's state has to come through.
+- **Keep the documentation true.** A change that makes a sentence false corrects it, in the same
+  pull request, wherever it stands: a header, a guide, the reference, an example.
+- **Read the whole difference before you send it**, every file, as a reviewer will.
+
+[What a change is judged
+against](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md#what-a-change-is-judged-against)
+and [attacking the
+result](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md#attacking-the-result) in Loom's
+guide say what a reviewer asks of it. They hold here as they stand.
+
+## Write for a stranger
+
+Every page and comment is written to [Loom's documentation
+design](https://github.com/Krealsion/Loom/blob/main/docs/contributing/documentation-design.md), for
+a reader who can program and has this repository, and nothing else. In short:
+
+- A page begins with a summary and ends with one, in
+  [the page format](https://github.com/Krealsion/Loom/blob/main/docs/contributing/page-format.md).
+- Text says what is true now. What was there before, who decided and when are kept by Git.
+- A comment says what the names cannot: why, what the code has to stay, or what cannot be seen from
+  its line.
+- Nothing private: no name for a phase of somebody's work, and no path outside the repository.
+- Text and code are 100 columns wide. A table row, a link or a command that cannot break may be
+  longer.
+
+Three things about the pages are held by the test suite.
+
+- **Every C++ example is compiled.** Those in a guide, in the reference and on the front page are
+  cut out by CMake, and `tests/test_docs.cpp` includes each and plays it. To add an example, write
+  it on the page between ` ```cpp ` fences and add its line there. The examples on one page are
+  numbered from 0.
+- **Every link leads somewhere**, to a file and to a heading in it, and every header is on
+  [the reference's list](docs/reference/README.md#the-headers): `tests/check_pages.cmake`.
+- **Every example program is played**, by a test of its own and by running it.
+
+## Send it
+
+- **A commit is one step**, and its message says what changed and why, in the present, beginning
+  with what it is about: `Text boxes: a paste keeps its accents`.
+- **A pull request says** what was wrong or missing, what holds now, what you ran and what it said.
+  Where the change can be seen, it shows a picture: `.\play <name> --picture <file.png>` makes one.
+- **You are the author.** A commit is authored and committed under the account of the person who
+  makes it, never an AI agent, and no commit or pull request carries a co-author line or a credit to
+  an AI. You are the one who answers for the code you send, whatever helped you write it, so take
+  care in it.
+- **A maintainer merges.** Leave the pull request open once it is ready.
+
+## Closing summary
+
+You can now change Zengine and show that the change is right. You should be able to do the
+following:
+
+- Build it and run every test, or one.
+- Write a test that fails for the reason you are there, and make it pass.
+- Say which pages a change makes false, and correct them.
+- Send a pull request that a reviewer can check without asking you anything.
+
+If one of these feels out of reach, its section above is the place to read again. If it still does,
+an issue saying where is welcome.
