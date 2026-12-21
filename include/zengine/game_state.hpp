@@ -113,9 +113,8 @@ protected:
   double width() const;
   double height() const;
   Rectangle screen() const { return {0, 0, width(), height()}; }
-  /// How its components look. The game's first state may set its own in its constructor. A state
-  /// that another one puts in place is given that one's theme after its constructor has run, so to
-  /// look different it sets its theme in update().
+  /// How its components look. A state begins with the theme of the one that put it in place, and
+  /// may set its own in its constructor.
   Theme theme;
   /// How its window stands among the others: above them, without a frame, in a corner, and shown
   /// or put away by a hotkey pressed anywhere. Change it as the game runs; `hide` is done once

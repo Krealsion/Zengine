@@ -144,8 +144,9 @@ place in the list, as in a `Repeat`, so look the thing up by its place each time
 `Theme::dark()` is the one a game begins with, `Theme::light()` the other, and `with_accent(c)` the
 same theme around another colour.
 
-A state that another state puts in place is given that one's theme, after its constructor has run.
-To look different, it sets its `theme` in `update`, or calls `root.retheme(...)` in its constructor.
+A state that another state puts in place begins with that one's theme, and may set its own in its
+constructor. A theme is not kept: when a load, a step back or new code makes the states again, each
+begins with the theme of the one below it, and the lowest with `Theme::dark()`.
 
 ## A component of your own
 

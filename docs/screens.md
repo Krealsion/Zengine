@@ -139,9 +139,8 @@ public:
 };
 ```
 
-A state that another state puts in place starts with that one's theme, which is given to it after
-its constructor has run. So the game's first state sets its theme in the constructor, as above, and
-a later state that wants another sets it in `update`.
+A state that another state puts in place begins with that one's theme, so the game's first state
+chooses for all of them. A later one that wants another sets it in its constructor, as above.
 
 Settings such as `background`, `border`, `rounded`, `shadow` and `faded` dress a single component.
 `pattern(Pattern{"dots", color, 12, 2})` lays lines, dots or checks over its background, and

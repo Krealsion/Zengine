@@ -50,7 +50,9 @@ StageCore& stage_now() {
 } // namespace
 
 GameState::GameState()
-    : theme(stage_now().top() ? stage_now().top()->theme : Theme{}),
+    : theme(stage_now()._made_by ? stage_now()._made_by->theme
+            : stage_now().top()  ? stage_now().top()->theme
+                                 : Theme{}),
       _interface(&theme, &stage_now()._assets), root(_interface.root()), input(stage_now()._input),
       random(stage_now()._random), _stage(stage_now()) {}
 
@@ -64,9 +66,8 @@ void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, n
 void GameState::exit() { _stage._over = true; }
 
 GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
-  std::unique_ptr<GameState> made = _stage.make(kind);
+  std::unique_ptr<GameState> made = _stage.make(kind, this);
   GameState& out = *made;
-  out.theme = theme;
   _stage._moves.push_back({how, this, std::move(made)});
   return out;
 }
@@ -163,9 +164,17 @@ void StageCore::guarded(const char* doing, F&& what) {
   });
 }
 
-std::unique_ptr<GameState> StageCore::make(const detail::StateKind& kind) {
+std::unique_ptr<GameState> StageCore::make(const detail::StateKind& kind, const GameState* by) {
   note_remembered(); // it may be the next of a kind that has something new to remember
-  std::unique_ptr<GameState> made = kind.make();
+  std::unique_ptr<GameState> made;
+  {
+    // Whose theme it begins with, for its constructor to see and to change.
+    struct By {
+      const GameState*& now;
+      ~By() { now = nullptr; }
+    } until_made{_made_by = by};
+    made = kind.make();
+  }
   made->_kind = &kind;
   if (const Kept* memory = _memory.find(kind.name)) {
     Keeper k = Keeper::loading(*memory);

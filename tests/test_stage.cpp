@@ -111,6 +111,26 @@ public:
   void start() override { push<Fragile>(); }
 };
 
+class Red : public GameState {
+public:
+  Red() { theme.ground = colors::red; }
+  Color ground() const { return theme.ground; }
+};
+class Plain : public GameState {
+public:
+  Plain() { theme.accent = colors::teal; }
+  void update(double) override {
+    if (input.pressed(Key::P)) push<Red>();
+    if (input.pressed(Key::R)) replace<Red>();
+    if (input.pressed(Key::G)) go_to<Red>();
+    if (input.pressed(Key::O)) push<Other>();
+  }
+  class Other : public GameState {
+  public:
+    Color accent() const { return theme.accent; }
+  };
+};
+
 } // namespace
 
 ZEN_TEST("a game starts, draws, and answers a click") {
@@ -316,6 +336,17 @@ ZEN_TEST("a best score made a moment ago outlasts a load") {
   g.press(Key::L);
   g.step();
   ZEN_CHECK_SAME(g.state<Fragile>()->best, 100);
+}
+
+ZEN_TEST("a state put in place keeps the theme its constructor set, and else has the one before it") {
+  for (const Key way : {Key::P, Key::R, Key::G}) {
+    Rehearsal<Plain> g;
+    g.press(way);
+    ZEN_CHECK(g.state<Red>() && g.state<Red>()->ground() == colors::red);
+  }
+  Rehearsal<Plain> g;
+  g.press(Key::O);
+  ZEN_CHECK(g.state<Plain::Other>() && g.state<Plain::Other>()->accent() == colors::teal);
 }
 
 ZEN_TEST("a save has to have a name") {
