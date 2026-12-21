@@ -6,8 +6,17 @@
 
 namespace zen {
 
+std::filesystem::path detail::path_of(std::string_view name) {
+  return std::u8string(name.begin(), name.end());
+}
+
+std::string detail::utf8(const std::filesystem::path& path) {
+  const std::u8string s = path.u8string();
+  return {s.begin(), s.end()};
+}
+
 std::optional<std::string> Assets::read(const std::string& name) const {
-  std::ifstream in(_folder / std::filesystem::path(name), std::ios::binary);
+  std::ifstream in(_folder / detail::path_of(name), std::ios::binary);
   if (name.empty() || !in) return std::nullopt;
   return std::string(std::istreambuf_iterator<char>(in), {});
 }

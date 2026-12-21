@@ -98,7 +98,7 @@ int player_main(int argc, char** argv, const Built& built) {
       if (!o.recipe->assets.empty()) o.assets = o.recipe->assets;
       for (const std::string& each : o.recipe->weaves) {
         const std::size_t at = each.rfind('|');
-        o.weaves.emplace_back(std::filesystem::path(each.substr(0, at)), each.substr(at + 1));
+        o.weaves.emplace_back(detail::path_of(each.substr(0, at)), each.substr(at + 1));
       }
     }
     for (std::stringstream all(built.weaves); std::getline(all, size, ';');) {

@@ -45,6 +45,7 @@ function(zen_add_game name)
   target_compile_definitions(${name} PRIVATE "ZENGINE_GAME_NAME=\"${name}\"")
   add_dependencies(${name} ${name}-code)
   zen_detail_same_runtime(${name})
+  zen_detail_utf8_names(${name})
 
   # What the running program needs to know to build its own code again.
   set(weaves "$<TARGET_FILE:${name}-code>|zengine.game")
@@ -82,6 +83,7 @@ function(zen_add_game name)
   target_compile_definitions(${name}-ship PRIVATE "ZENGINE_GAME_NAME=\"${name}\""
   "ZENGINE_WEAVES=\"$<JOIN:${shipped},$<SEMICOLON>>\"" ZENGINE_BUILT_IN)
   zen_detail_same_runtime(${name}-ship)
+  zen_detail_utf8_names(${name}-ship)
   set_target_properties(${name}-ship PROPERTIES
     OUTPUT_NAME ${name}
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ship/${name}/$<0:>"
@@ -125,6 +127,7 @@ function(zen_add_test name)
   target_link_libraries(${name} PRIVATE zengine-testing zengine-warnings)
   target_compile_definitions(${name} PRIVATE ZENGINE_IN_TEST)
   zen_detail_same_runtime(${name})
+  zen_detail_utf8_names(${name})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
@@ -134,6 +137,14 @@ function(zen_detail_same_runtime)
   get_property(runtime GLOBAL PROPERTY LOOM_MSVC_RUNTIME_LIBRARY)
   if(runtime)
     set_property(TARGET ${ARGN} PROPERTY MSVC_RUNTIME_LIBRARY "${runtime}")
+  endif()
+endfunction()
+
+# Names are UTF-8 in Zengine, and in Loom they are in the program's code page. This makes that UTF-8
+# too, whatever the machine's is.
+function(zen_detail_utf8_names name)
+  if(MSVC)
+    target_sources(${name} PRIVATE "${ZENGINE_DIR}/cmake/utf8.manifest")
   endif()
 endfunction()
 

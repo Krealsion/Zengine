@@ -1,5 +1,6 @@
 #include "workshop.hpp"
 
+#include <zengine/assets.hpp>
 #include <zengine/kept.hpp>
 
 #include <algorithm>
@@ -36,8 +37,8 @@ std::optional<Recipe> Recipe::beside(const fs::path& program) {
   r.build_folder = word("build");
   r.config = word("config");
   r.targets = words("targets");
-  for (const std::string& s : words("sources")) r.sources.emplace_back(s);
-  r.assets = word("assets");
+  for (const std::string& s : words("sources")) r.sources.push_back(detail::path_of(s));
+  r.assets = detail::path_of(word("assets"));
   r.weaves = words("weaves");
   return r;
 }

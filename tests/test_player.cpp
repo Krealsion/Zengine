@@ -1,7 +1,9 @@
 // The player: code that changes while a game runs, a run written down and done again, saves on
-// disk, and what comes out of the mixer.
+// disk, what comes out of the mixer, and the game as it is handed to people.
 
+#include <main.hpp>
 #include <player.hpp>
+#include <zengine/bitmap.hpp>
 #include <zengine/rehearsal.hpp>
 
 #include <chrono>
@@ -144,6 +146,46 @@ ZEN_TEST("saves are kept in files, and broken files are passed over") {
   ZEN_CHECK_SAME(raw->all().size(), 1u);
 }
 
+ZEN_TEST("a game in a folder with any letters in its name runs, with its files, made or handed out") {
+  const Folder folder;
+  const fs::path here = folder.path / u8"\u00e9t\u00e9 \u65e5\u672c";
+  fs::create_directories(here / "assets");
+  const auto words = [](const fs::path& p) {
+    const std::u8string s = p.generic_u8string();
+    return std::string(s.begin(), s.end());
+  };
+  {
+    const std::string png = write_png(Bitmap(3, 2));
+    std::ofstream(here / "assets" / u8"\u00e9.png", std::ios::binary).write(png.data(), std::streamsize(png.size()));
+  }
+  ZEN_CHECK(Assets(here / "assets").image_size("\xc3\xa9.png") == Vector2(3, 2));
+
+  // While it is made, the program is told where all is in a file beside it.
+  fs::copy_file(LIVE_1, here / "live-code.dll");
+  const fs::path program = fs::path(std::u8string(reinterpret_cast<const char8_t*>(SDL_GetBasePath()))) / "elsewhere.zengine";
+  std::ofstream(program, std::ios::binary)
+      << std::format(R"({{"name": "elsewhere", "cmake": "", "build": "", "config": "", "targets": "", "sources": "",)"
+                     R"("assets": "{0}/assets", "weaves": "{0}/live-code.dll|zengine.game"}})", words(here));
+  const std::string picture = words(here / u8"\u65e5.png");
+  std::vector<std::string> said{"elsewhere", "--headless", "--picture", picture, "--after", "0.2"};
+  std::vector<char*> argv;
+  for (std::string& s : said) argv.push_back(s.data());
+  ZEN_CHECK_SAME(player_main(int(argv.size()), argv.data(), {"elsewhere", nullptr, ""}), 0);
+  ZEN_CHECK(fs::exists(here / u8"\u65e5.png"));
+  fs::remove(program);
+
+  // Handed out, it is a folder that is put anywhere.
+  fs::copy(fs::path(PONG_SHIP).parent_path(), here / "pong", fs::copy_options::recursive);
+  const std::string pong = words(here / "pong" / "pong.exe"), saves = words(here / "saves"),
+                    second = words(here / u8"\u672c.png");
+  const char* const run[] = {pong.c_str(), "--saves", saves.c_str(), "--picture", second.c_str(), nullptr};
+  SDL_Process* process = SDL_CreateProcess(run, false);
+  int code = -1;
+  ZEN_CHECK(process && SDL_WaitProcess(process, true, &code));
+  SDL_DestroyProcess(process);
+  ZEN_CHECK_SAME(code, 0);
+  ZEN_CHECK(fs::exists(here / u8"\u672c.png"));
+}
 
 ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in that pane's own pixels") {
   ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));

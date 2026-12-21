@@ -11,9 +11,17 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace zen {
+
+namespace detail {
+/// Names are UTF-8 everywhere in Zengine, whatever code page the machine has: a path from such a
+/// name, and a path as one.
+std::filesystem::path path_of(std::string_view name);
+std::string utf8(const std::filesystem::path& path);
+} // namespace detail
 
 class Assets {
 public:

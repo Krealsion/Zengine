@@ -169,7 +169,7 @@ std::unique_ptr<GameState> StageCore::make(const detail::StateKind& kind) {
 void StageCore::begin(const msg::Begin& m) {
   _asset_folder = m.assets;
   _being_made = m.being_made;
-  _assets = Assets(std::filesystem::path(std::u8string(m.assets.begin(), m.assets.end())));
+  _assets = Assets(detail::path_of(m.assets));
   _saves.clear();
   for (const msg::Save& s : m.saves) {
     if (!s.slot.empty()) {
@@ -520,7 +520,7 @@ void StageCore::revive(std::string_view bytes) {
   k("assets", _asset_folder);
   k("width", _size.x);
   k("height", _size.y);
-  _assets = Assets(std::filesystem::path(std::u8string(_asset_folder.begin(), _asset_folder.end())));
+  _assets = Assets(detail::path_of(_asset_folder));
   _begun = true;
   guarded("Taking the game into its new code", [&] { take_back(*from, true); });
 }

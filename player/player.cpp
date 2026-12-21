@@ -15,6 +15,7 @@
 namespace zen {
 
 namespace fs = std::filesystem;
+using detail::utf8;
 
 namespace {
 
@@ -23,11 +24,6 @@ constexpr double bench_width = 372;
 constexpr std::size_t most_moments = 256u << 20;
 
 double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
-
-std::string utf8(const fs::path& p) {
-  const std::u8string s = p.u8string();
-  return {s.begin(), s.end()};
-}
 
 template <class W, class... Args>
 W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Args&&... args) {
@@ -107,7 +103,7 @@ Player::Player(Options options)
       }
     }
     for (const auto& [file, role] : _options.weaves)
-      _loaded.push_back({file.stem().string(), role, file, {}, {}, 0, {}, false});
+      _loaded.push_back({utf8(file.stem()), role, file, {}, {}, 0, {}, false});
     // The game last, so that the weaves it speaks with are there when it begins.
     std::stable_partition(_loaded.begin(), _loaded.end(), [](const Loaded& w) { return w.role != role::game; });
     for (Loaded& w : _loaded) load(w);
