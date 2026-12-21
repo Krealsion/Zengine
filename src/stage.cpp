@@ -416,14 +416,20 @@ void StageCore::draw_trouble(Graphics& g) const {
 
 // ---- what is kept ----
 
+Kept StageCore::memory() const {
+  Kept out = _memory;
+  for (const auto& s : _stack) {
+    Kept own(Kept::Map{});
+    Keeper k = Keeper::saving(own);
+    s->_kind->remember(*s, k);
+    if (!own.map()->empty()) out[s->_kind->name] = std::move(own);
+  }
+  return out;
+}
+
 void StageCore::note_remembered() {
   guarded("Remembering", [&] {
-    for (const auto& s : _stack) {
-      Kept own(Kept::Map{});
-      Keeper k = Keeper::saving(own);
-      s->_kind->remember(*s, k);
-      if (!own.map()->empty()) _memory[s->_kind->name] = std::move(own);
-    }
+    _memory = memory();
     if (_memory.map()->empty()) return;
     std::string bytes = _memory.to_bytes();
     if (bytes == _memory_said) return;
@@ -531,6 +537,8 @@ void StageCore::become(const char* doing, const Kept& from) {
   // Until all of it is made, the game is what it was told to be and not what there is of it: code
   // that throws in a constructor is mended, and takes the same game over.
   _unmade = from;
+  // Also of states that are not on the stack, which the states kept say nothing of.
+  if (const Kept* memory = from.find("memory"); memory && memory->is_map()) _memory = *memory;
   guarded(doing, [&] {
     take_back(from, true);
     _unmade.reset();
@@ -576,6 +584,7 @@ std::string StageCore::snapshot() const {
   out["width"] = _size.x;
   out["height"] = _size.y;
   out["trouble"] = _trouble;
+  if (!out.find("memory")) out["memory"] = memory(); // it is there when the game waits to be made
   return out.to_bytes();
 }
 

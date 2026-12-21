@@ -11,12 +11,16 @@ foreach(version 1 2 3)
   target_compile_definitions(live-${version} PRIVATE ZENGINE_AS_WEAVE LIVE_VERSION=${version})
   loom_weave_build_contract(live-${version})
 endforeach()
+add_library(live-away SHARED live/away_game.cpp)
+target_link_libraries(live-away PRIVATE zengine zengine-warnings)
+target_compile_definitions(live-away PRIVATE ZENGINE_AS_WEAVE)
+loom_weave_build_contract(live-away)
 zen_add_test(test-player test_player.cpp)
 target_link_libraries(test-player PRIVATE zengine-player)
 target_compile_definitions(test-player PRIVATE
   "LIVE_1=\"$<TARGET_FILE:live-1>\"" "LIVE_2=\"$<TARGET_FILE:live-2>\"" "LIVE_3=\"$<TARGET_FILE:live-3>\""
-  "PONG_CODE=\"$<TARGET_FILE:pong-code>\"" "PONG_SHIP=\"$<TARGET_FILE:pong-ship>\"")
-add_dependencies(test-player live-1 live-2 live-3 pong-code pong-ship)
+  "LIVE_AWAY=\"$<TARGET_FILE:live-away>\"" "PONG_CODE=\"$<TARGET_FILE:pong-code>\"" "PONG_SHIP=\"$<TARGET_FILE:pong-ship>\"")
+add_dependencies(test-player live-away live-1 live-2 live-3 pong-code pong-ship)
 zen_detail_copy_sdl(test-player)
 
 # The examples on the pages.

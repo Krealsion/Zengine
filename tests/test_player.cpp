@@ -140,6 +140,28 @@ ZEN_TEST("new code is taken in while the game runs, and the game goes on from wh
   }
 }
 
+ZEN_TEST("what a state that is away remembers is still in its file once new code is taken in") {
+  const Folder folder;
+  const fs::path code = folder.path / "away-code.dll";
+  fs::copy_file(LIVE_AWAY, code);
+  Player::Options o = options(folder, code);
+  o.saves = folder.path / "saves";
+  o.recipe = Recipe{};
+  std::thread at_work([&] { // the same code, built again
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    std::error_code failed;
+    fs::last_write_time(code, fs::file_time_type::clock::now() + std::chrono::seconds(5), failed);
+  });
+  Player player(std::move(o));
+  player.run();
+  at_work.join();
+  ZEN_CHECK_SAME(times_said(player, {"New code is running"}), 1);
+  const auto kept = Kept::from_bytes(as_text(Shelf(folder.path / "saves").remembered()));
+  const Kept *best = kept ? kept->at("Round/best") : nullptr, *volume = kept ? kept->at("Lobby/volume") : nullptr;
+  ZEN_CHECK(best && best->as_whole() == 100);
+  ZEN_CHECK(volume && volume->as_whole() == 3);
+}
+
 ZEN_TEST("a run that was written down ends the same when it is done again") {
   const Folder folder;
   const fs::path file = folder.path / "run";

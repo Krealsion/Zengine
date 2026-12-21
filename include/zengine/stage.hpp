@@ -71,6 +71,8 @@ private:
   void become(const char* doing, const Kept& from);
   void apply_load();
   void note_remembered();
+  /// What is remembered, with what the states on the stack have now.
+  Kept memory() const;
   template <class F>
   void guarded(const char* doing, F&& what);
   GameState* under(const GameState* s) const;

@@ -57,11 +57,11 @@ Each shape's name on the bus is `zengine.` and its name here, such as `zengine.S
 
 ## The stage
 
-A game's weave keeps one shape, `Held`, with all the game's states in one field of bytes, which
-[`Kept::from_bytes`](keeping.md#kept-the-tree) reads. `held_by(bus, id)` gives it for a stage that
-is between two messages. Because the shape is the same whatever the game keeps, Loom can put new
-code behind a running game. When the new code hears other shapes than the old, the player mounts it
-as a new weave and hands the state over.
+A game's weave keeps one shape, `Held`, with all the game's states and what it remembers in one
+field of bytes, which [`Kept::from_bytes`](keeping.md#kept-the-tree) reads. `held_by(bus, id)` gives
+it for a stage that is between two messages. Because the shape is the same whatever the game keeps,
+Loom can put new code behind a running game. When the new code hears other shapes than the old, the
+player mounts it as a new weave and hands the state over.
 
 `mount_stage<Stage<First>>(bus, role)` puts a game written into your own program on a bus.
 

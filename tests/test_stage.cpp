@@ -111,6 +111,28 @@ public:
   void start() override { push<Fragile>(); }
 };
 
+/// A round is played and left, and its best score is remembered while the lobby is on the screen.
+class Round : public GameState {
+public:
+  int best = 0;
+  ZEN_REMEMBER(best);
+  void update(double) override {
+    if (input.pressed(Key::B)) best = 100;
+    if (input.pressed(Key::M)) pop();
+  }
+};
+class Lobby : public GameState {
+public:
+  int volume = 3;
+  ZEN_REMEMBER(volume);
+  Lobby() {
+    if (broken) throw std::runtime_error("no such lobby");
+  }
+  void update(double) override {
+    if (input.pressed(Key::P)) push<Round>();
+  }
+};
+
 /// Reads the words typed for itself, with no component to take them, once it is told to.
 class Typist : public GameState {
 public:
@@ -371,6 +393,34 @@ ZEN_TEST("a state put in place keeps the theme its constructor set, and else has
   Rehearsal<Plain> g;
   g.press(Key::O);
   ZEN_CHECK(g.state<Plain::Other>() && g.state<Plain::Other>()->accent() == colors::teal);
+}
+
+ZEN_TEST("what a state that is away remembers outlasts new code, broken or whole, and a step back") {
+  broken = false;
+  Rehearsal<Lobby> g;
+  g.press(Key::P);
+  g.press(Key::B);
+  g.press(Key::M);
+  const auto best = [&](Rehearsal<Lobby>& in) {
+    in.press(Key::P);
+    const int found = in.state<Round>() ? in.state<Round>()->best : -1;
+    in.press(Key::M);
+    return found;
+  };
+  const std::string then = g.snapshot();
+  g.reload();
+  ZEN_CHECK_SAME(best(g), 100);
+  broken = true;
+  g.reload();
+  g.step(130);
+  broken = false;
+  g.reload();
+  ZEN_CHECK_SAME(best(g), 100);
+  g.recall(then);
+  ZEN_CHECK_SAME(best(g), 100);
+  Rehearsal<Lobby> other; // a game that has begun, as when new code hears other messages
+  other.recall(then);
+  ZEN_CHECK_SAME(best(other), 100);
 }
 
 ZEN_TEST("a save has to have a name") {

@@ -21,7 +21,8 @@ The guide is [keeping state](../keeping-state.md); the headers are
 | the program started again | gone, unless a save is loaded | there |
 
 What is remembered is noted every 120 pictures, whenever a state is made or taken away, before a
-save is loaded, and when the game is closed.
+save is loaded, and when the game is closed. New code and a step back take it along whole: also what
+belongs to a state that is not on the stack then.
 
 ## What can be kept
 
