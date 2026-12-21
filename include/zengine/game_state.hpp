@@ -113,8 +113,10 @@ protected:
   double width() const;
   double height() const;
   Rectangle screen() const { return {0, 0, width(), height()}; }
-  /// How its components look. A state begins with the theme of the one that put it in place, and
-  /// may set its own in its constructor.
+  /// How its components look. A state begins with the theme of the one that put it in place, may set
+  /// its own in its constructor, and may change it as the game runs. When it is made again, after new
+  /// code, a load or a step back, it begins with the same one, and what was changed since its
+  /// constructor is put back; what the constructor sets is as the code says now.
   Theme theme;
   /// How its window stands among the others: above them, without a frame, in a corner, and shown
   /// or put away by a hotkey pressed anywhere. Change it as the game runs; `hide` is done once
@@ -233,6 +235,8 @@ private:
 
   StageCore& _stage;
   double _time = 0;
+  Theme _theme_given; ///< the one it began with
+  Theme _theme_made;  ///< that one as its constructor left it
   const detail::StateKind* _kind = nullptr;
   std::vector<std::pair<const std::type_info*, std::function<void(const void*)>>> _hears;
 };

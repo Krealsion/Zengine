@@ -3,6 +3,7 @@
 // How components look when nobody has said otherwise. Every state has a `theme`; a state that
 // another puts in place starts with that one's.
 
+#include <zengine/keep.hpp>
 #include <zengine/types.hpp>
 
 #include <string>
@@ -24,6 +25,9 @@ struct Theme {
   /// A .ttf from the game's assets, or "machine:" and one of the machine's own fonts; empty for the
   /// one Zengine carries.
   std::string font;
+
+  ZEN_KEEP(ground, panel, raised, line, text, faint, accent, on_accent, danger, text_size, rounded, font);
+  bool operator==(const Theme&) const = default;
 
   static Theme dark() { return {}; }
   static Theme light() {

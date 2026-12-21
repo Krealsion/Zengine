@@ -146,9 +146,13 @@ place in the list, as in a `Repeat`, so look the thing up by its place each time
 `Theme::dark()` is the one a game begins with, `Theme::light()` the other, and `with_accent(c)` the
 same theme around another colour.
 
-A state that another state puts in place begins with that one's theme, and may set its own in its
-constructor. A theme is not kept: when a load, a step back or new code makes the states again, each
-begins with the theme of the one below it, and the lowest with `Theme::dark()`.
+A state that another state puts in place begins with that one's theme, may set its own in its
+constructor, and may change it as the game runs.
+
+A state looks the same after new code, a load and a step back, with nothing to name in `ZEN_KEEP`.
+It begins again with the theme it had begun with, also when the state it came from is gone, and a
+theme changed since the constructor is put back whole. What the constructor sets is as the code says
+now, so a colour changed there shows as soon as the code is saved.
 
 ## A component of your own
 

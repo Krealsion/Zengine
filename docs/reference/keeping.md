@@ -67,8 +67,9 @@ tree.
 
 A saved game is a tree with `states` in it, a list from the bottom of the stack up. In each, `is` is
 the state's class, `kept` holds its members by name, `time` is how long it has been played, and `ui`
-is where its lists are scrolled to and which component has the keyboard. So a tool can read a save
-without the game:
+is where its lists are scrolled to and which component has the keyboard. `begins` is the theme it
+began with, there when that is not the theme of the state below, and `theme` the one it has, there
+when it changed after the constructor. So a tool can read a save without the game:
 
 ```cpp
 int gold_in(std::string_view save_file) {

@@ -58,8 +58,8 @@ private:
     std::unique_ptr<GameState> to; ///< null to pop
   };
 
-  /// `by` is the state that asked for it, or null when the stage puts back what was.
-  std::unique_ptr<GameState> make(const detail::StateKind& kind, const GameState* by = nullptr);
+  /// `theme` is what it begins with; when null, that of the state it will stand on.
+  std::unique_ptr<GameState> make(const detail::StateKind& kind, const Theme* theme = nullptr);
   void settle_moves();
   void drop_top(std::vector<std::unique_ptr<GameState>>& gone);
   void update_once(double dt);
@@ -80,7 +80,7 @@ private:
   const detail::StateKind& _first;
   Window _window;
   std::vector<std::unique_ptr<GameState>> _stack;
-  const GameState* _made_by = nullptr; ///< while a state is made for another, that other
+  const Theme* _theme_to_give = nullptr; ///< while a state is made that is told what to begin with
   std::optional<Kept> _unmade; ///< the game as it was told to be, while its states cannot be made
   std::vector<Move> _moves;
   std::vector<Words> _words;

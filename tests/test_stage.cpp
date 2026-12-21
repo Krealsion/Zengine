@@ -157,9 +157,11 @@ struct Riddler : loom::WeaveBase<Riddler, msg::Held, loom::Accept<Question>, loo
   void on(const Question&, loom::Mail&) { ++asked; }
 };
 
+Color ground_in_code = colors::red; ///< what the code as it stands says
+
 class Red : public GameState {
 public:
-  Red() { theme.ground = colors::red; }
+  Red() { theme.ground = ground_in_code; }
   Color ground() const { return theme.ground; }
 };
 class Plain : public GameState {
@@ -170,10 +172,18 @@ public:
     if (input.pressed(Key::R)) replace<Red>();
     if (input.pressed(Key::G)) go_to<Red>();
     if (input.pressed(Key::O)) push<Other>();
+    if (input.pressed(Key::T)) replace<Other>();
   }
   class Other : public GameState {
   public:
     Color accent() const { return theme.accent; }
+    Color ground() const { return theme.ground; }
+    void update(double) override {
+      if (input.pressed(Key::C)) theme.ground = colors::pink;
+      if (input.pressed(Key::S)) save_game();
+      if (input.pressed(Key::L)) load_game();
+      if (input.pressed(Key::R)) replace<Red>();
+    }
   };
 };
 
@@ -393,6 +403,53 @@ ZEN_TEST("a state put in place keeps the theme its constructor set, and else has
   Rehearsal<Plain> g;
   g.press(Key::O);
   ZEN_CHECK(g.state<Plain::Other>() && g.state<Plain::Other>()->accent() == colors::teal);
+}
+
+ZEN_TEST("a state looks as it did after new code, a load and a step back, whoever it had its theme from") {
+  using Other = Plain::Other;
+  Rehearsal<Plain> g;
+  g.press(Key::T); // Plain is gone, and its theme stays with the one in its place
+  for (const bool changed : {false, true}) {
+    if (changed) g.press(Key::C); // and what was changed of it as the game ran
+    const Color ground = g.state<Other>()->ground();
+    const std::string then = g.snapshot();
+    const auto as_it_was = [&](const char* when) {
+      const Other* now = g.state<Other>();
+      if (!now || now->accent() != colors::teal || now->ground() != ground) testing::failed(__FILE__, __LINE__, when);
+      ZEN_CHECK(g.snapshot() == then);
+    };
+    g.reload();
+    as_it_was("after new code");
+    g.recall(then);
+    as_it_was("after a step back");
+    g.press(Key::S);
+    g.press(Key::L);
+    if (g.state<Other>()->accent() != colors::teal || g.state<Other>()->ground() != ground)
+      testing::failed(__FILE__, __LINE__, "after a load");
+  }
+}
+
+ZEN_TEST("a theme that the code sets is the one the code sets now") {
+  ground_in_code = colors::red;
+  Rehearsal<Plain> g;
+  g.press(Key::P);
+  ground_in_code = colors::green;
+  g.reload();
+  ZEN_CHECK(g.state<Red>()->ground() == colors::green);
+  ground_in_code = colors::red;
+}
+
+ZEN_TEST("a save that says nothing of themes is still read") {
+  Rehearsal<Plain> g;
+  g.press(Key::T);
+  g.press(Key::C);
+  Kept old = *Kept::from_bytes(g.snapshot());
+  for (Kept& state : *old.find("states")->list())
+    std::erase_if(*state.map(), [](const auto& e) { return e.first == "theme" || e.first == "begins"; });
+  g.recall(old.to_bytes());
+  g.step();
+  ZEN_CHECK_SAME(g.trouble(), "");
+  ZEN_CHECK(g.state<Plain::Other>() != nullptr);
 }
 
 ZEN_TEST("what a state that is away remembers outlasts new code, broken or whole, and a step back") {

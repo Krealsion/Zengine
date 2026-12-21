@@ -140,7 +140,8 @@ public:
 ```
 
 A state that another state puts in place begins with that one's theme, so the game's first state
-chooses for all of them. A later one that wants another sets it in its constructor, as above.
+chooses for all of them. A later one that wants another sets it in its constructor, as above. Each
+looks as it did when a save is loaded, or when the code changes while the game runs.
 
 Settings such as `background`, `border`, `rounded`, `shadow` and `faded` dress a single component.
 `pattern(Pattern{"dots", color, 12, 2})` lays lines, dots or checks over its background, and

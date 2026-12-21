@@ -52,11 +52,11 @@ StageCore& stage_now() {
 } // namespace
 
 GameState::GameState()
-    : theme(stage_now()._made_by ? stage_now()._made_by->theme
-            : stage_now().top()  ? stage_now().top()->theme
-                                 : Theme{}),
+    : theme(stage_now()._theme_to_give ? *stage_now()._theme_to_give
+            : stage_now().top()        ? stage_now().top()->theme
+                                       : Theme{}),
       _interface(&theme, &stage_now()._assets), root(_interface.root()), input(stage_now()._input),
-      random(stage_now()._random), _stage(stage_now()) {}
+      random(stage_now()._random), _stage(stage_now()), _theme_given(theme) {}
 
 GameState::~GameState() = default;
 
@@ -78,7 +78,7 @@ void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, n
 void GameState::exit() { _stage._over = true; }
 
 GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
-  std::unique_ptr<GameState> made = _stage.make(kind, this);
+  std::unique_ptr<GameState> made = _stage.make(kind, &theme);
   GameState& out = *made;
   _stage._moves.push_back({how, this, std::move(made)});
   return out;
@@ -180,17 +180,18 @@ void StageCore::guarded(const char* doing, F&& what) {
   });
 }
 
-std::unique_ptr<GameState> StageCore::make(const detail::StateKind& kind, const GameState* by) {
+std::unique_ptr<GameState> StageCore::make(const detail::StateKind& kind, const Theme* theme) {
   note_remembered(); // it may be the next of a kind that has something new to remember
   std::unique_ptr<GameState> made;
   {
-    // Whose theme it begins with, for its constructor to see and to change.
-    struct By {
-      const GameState*& now;
-      ~By() { now = nullptr; }
-    } until_made{_made_by = by};
+    // The theme it begins with is there for its constructor to see and to change.
+    struct Given {
+      const Theme*& now;
+      ~Given() { now = nullptr; }
+    } until_made{_theme_to_give = theme};
     made = kind.make();
   }
+  made->_theme_made = made->theme;
   made->_kind = &kind;
   if (const Kept* memory = _memory.find(kind.name)) {
     Keeper k = Keeper::loading(*memory);
@@ -444,10 +445,15 @@ Kept StageCore::kept() const {
   if (_unmade) return *_unmade;
   Kept out(Kept::Map{});
   Kept::List states;
+  const GameState* below = nullptr;
   for (const auto& s : _stack) {
     Kept each(Kept::Map{});
     each["is"] = s->_kind->name;
     each["time"] = s->_time;
+    // Only what making it again would not give it: what the code says of a theme is the code's.
+    if (s->_theme_given != (below ? below->theme : Theme{})) each["begins"] = Keeper::save(s->_theme_given);
+    if (s->theme != s->_theme_made) each["theme"] = Keeper::save(s->theme);
+    below = s.get();
     Kept own(Kept::Map{}), ui(Kept::Map{});
     Keeper k = Keeper::saving(own);
     s->_kind->keep(*s, k);
@@ -506,10 +512,14 @@ void StageCore::take_back(const Kept& from, bool input_too) {
         });
         continue;
       }
-      _stack.push_back(make(kind->second));
+      Theme begins;
+      const Kept* given = each.find("begins");
+      if (given) Keeper::load(*given, begins);
+      _stack.push_back(make(kind->second, given ? &begins : nullptr));
       GameState& s = *top();
       Keeper own = Keeper::loading(each);
       own("time", s._time);
+      own("theme", s.theme);
       if (const Kept* kept = each.find("kept")) {
         Keeper members = Keeper::loading(*kept);
         s._kind->keep(s, members);
