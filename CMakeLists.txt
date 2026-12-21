@@ -73,6 +73,7 @@ option(ZENGINE_TESTS "zengine's own cases, when zengine is built inside another 
 if(PROJECT_IS_TOP_LEVEL)
   enable_testing()
   add_subdirectory(games)
+  add_subdirectory(examples)
   add_subdirectory(tests)
 elseif(ZENGINE_TESTS)
   add_subdirectory(games) # some cases play them
