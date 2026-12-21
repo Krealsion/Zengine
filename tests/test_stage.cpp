@@ -69,6 +69,21 @@ public:
 
 using Game = Rehearsal<Play, Hears<Answer>, Says<Question>>;
 
+/// Its words point into a list it keeps.
+class Scores : public GameState {
+public:
+  std::vector<int> scores{10, 20, 30};
+  double volume = 0.5;
+  ZEN_KEEP(scores, volume);
+  Scores() {
+    for (int& score : scores) root.add<Text>("score {}", &score);
+  }
+  void update(double) override {
+    if (input.pressed(Key::S)) save_game();
+    if (input.pressed(Key::L)) load_game();
+  }
+};
+
 } // namespace
 
 ZEN_TEST("a game starts, draws, and answers a click") {
@@ -188,6 +203,26 @@ ZEN_TEST("a save holds the game, and memory outlasts it") {
   g.step();
   ZEN_CHECK_SAME(g.state<Play>()->hits, 0);
   ZEN_CHECK(g.state<Play>()->best >= 1);
+}
+
+ZEN_TEST("words that point into a kept list say it still after new code, a load, a step back and a "
+         "change") {
+  Rehearsal<Scores> g;
+  const auto all = [&](const char* when) {
+    g.step(2);
+    for (const char* words : {"score 10\n", "score 20\n", "score 30\n"})
+      if (!g.sees(words)) testing::failed(__FILE__, __LINE__, std::string(when) + ": " + g.words());
+  };
+  const std::string then = g.snapshot();
+  g.press(Key::S);
+  g.reload();
+  all("after new code");
+  g.press(Key::L);
+  all("after a load");
+  g.recall(then);
+  all("after a step back");
+  g.change("volume", 0.7);
+  all("after a change");
 }
 
 ZEN_TEST("a component can take itself out when clicked") {

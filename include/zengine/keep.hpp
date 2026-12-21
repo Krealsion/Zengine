@@ -16,6 +16,12 @@
 // numbers, enums, std::string, std::vector, std::array, std::optional, std::pair, std::map and
 // std::unordered_map of what can be kept, and Vector2, Rectangle, Color, Timer, Random and Kept.
 // Anything else, a pointer among them, does not compile.
+//
+// Values are loaded where they stand, so what points at a kept member goes on pointing at it, and
+// so does what points at an element of a kept vector or map that is still there afterwards. An
+// element that is gone takes its place with it, and nothing may go on pointing there. A vector
+// that comes back with more in it than it has room for moves its elements, as push_back does:
+// give it the room with `reserve`, in the constructor, before anything points into it.
 
 #include <zengine/kept.hpp>
 #include <zengine/types.hpp>
@@ -191,15 +197,17 @@ void Keeper::load(const Kept& from, T& value) {
     k("red", value.red), k("green", value.green), k("blue", value.blue), k("alpha", value.alpha);
   } else if constexpr (is_vector<T>) {
     if (const Kept::List* list = from.list()) {
-      T out;
-      out.reserve(list->size());
+      // In place: a component may point at an element, which keeps its unkept members too.
+      value.resize(list->size());
       for (std::size_t i = 0; i < list->size(); ++i) {
-        // An element that was there before lends its own unkept members to the new one.
-        typename T::value_type each = i < value.size() ? value[i] : typename T::value_type{};
-        load((*list)[i], each);
-        out.push_back(std::move(each));
+        if constexpr (std::is_same_v<typename T::value_type, bool>) {
+          bool each = value[i]; // a std::vector<bool> has only a stand-in for it
+          load((*list)[i], each);
+          value[i] = each;
+        } else {
+          load((*list)[i], value[i]);
+        }
       }
-      value = std::move(out);
     }
   } else if constexpr (is_array<T>) {
     if (const Kept::List* list = from.list()) {
@@ -221,11 +229,15 @@ void Keeper::load(const Kept& from, T& value) {
     }
   } else if constexpr (is_dictionary<T>) {
     if (const Kept::List* list = from.list()) {
-      value.clear();
+      // A key that is still there keeps its own place in memory, and its unkept members.
+      T before = std::exchange(value, T{});
       for (const Kept& entry : *list) {
-        std::pair<typename T::key_type, typename T::mapped_type> each{};
-        load(entry, each);
-        value.insert(std::move(each));
+        const Kept::List* pair = entry.list();
+        if (!pair || pair->size() != 2) continue;
+        typename T::key_type key{};
+        load((*pair)[0], key);
+        if (auto kept = before.extract(key)) value.insert(std::move(kept));
+        load((*pair)[1], value[key]);
       }
     }
   } else if constexpr (KeepAccess::keeps<T>) {

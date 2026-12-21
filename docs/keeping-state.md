@@ -60,6 +60,22 @@ of its own, as `Foe` has.
 A pointer cannot, since what it points at is somewhere else the next time. Keep an index or a name.
 The compiler says so when a member cannot be kept.
 
+### Point at what is kept
+
+A component is often given a pointer: `add<Text>("Rope: {}", &bag["rope"])`. What is kept is put
+back where it stands, so that pointer stays good through new code, a load, a step back and a change
+in the workbench. It may point at a kept member, or at an element of a kept vector or map.
+
+Two things end it, as they do in any C++ program, and then it must not be used.
+
+- **The element is gone.** The save has two foes and the constructor pointed at a third.
+- **The vector had to move.** One that comes back with more elements than it has room for takes a
+  larger place in memory, as it does when you add to it. Call `reserve` in the constructor, with the
+  most it will hold, before anything points into it.
+
+For a list whose length changes, a [`Repeat`](reference/components.md#the-components-there-are) that
+looks each thing up by its place has neither to think of.
+
 ### Change what is kept as the game grows
 
 Each value is found again by its member's name. A member you add starts at its default. One you

@@ -43,7 +43,11 @@ A member of any other type does not compile, and the message names the line.
   member's type.
 - A state is found by its class's name. One that no longer exists is left out, and the console says
   `There is no state called ... any more.`
-- An element of a vector that was there before keeps what its struct leaves out of `ZEN_KEEP`.
+- Values are loaded where they stand. An element of a vector, by its place, or of a map, by its key,
+  that was there before keeps its place in memory and what its struct leaves out of `ZEN_KEEP`. So a
+  pointer to it stays good. A pointer to an element that is gone does not, nor one into a vector
+  that comes back with more than it has room for ([point at what is
+  kept](../keeping-state.md#point-at-what-is-kept)).
 
 ## Kept, the tree
 

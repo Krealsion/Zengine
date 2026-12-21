@@ -64,6 +64,39 @@ ZEN_TEST("every kind of member goes out and comes back") {
   ZEN_CHECK_SAME(b.foes[1].not_kept, 7);
 }
 
+ZEN_TEST("a list and a map load in place, so a pointer to an element that is still there stays good") {
+  std::vector<Foe> foes(3);
+  foes.reserve(8);
+  foes[1].not_kept = 9;
+  const Foe* const second = &foes[1];
+  Kept k = kept_of(foes);
+  (*k.list())[1]["health"] = 1;
+  Keeper::load(k, foes);
+  ZEN_CHECK(&foes[1] == second);
+  ZEN_CHECK(foes[1].health == 1 && foes[1].not_kept == 9);
+  for (const std::size_t many : {2, 5}) { // fewer, and then more, in the room it has
+    k.list()->resize(many, k.list()->front());
+    Keeper::load(k, foes);
+    ZEN_CHECK_SAME(foes.size(), many);
+    ZEN_CHECK(&foes[1] == second);
+  }
+
+  const auto in_place = [](auto counts) {
+    counts = {{"gold", 3}, {"rope", 1}};
+    const int* const gold = &counts["gold"];
+    Kept now = kept_of(decltype(counts){{"gold", 7}, {"key", 2}});
+    Keeper::load(now, counts);
+    ZEN_CHECK(&counts["gold"] == gold);
+    ZEN_CHECK((counts == decltype(counts){{"gold", 7}, {"key", 2}}));
+  };
+  in_place(std::map<std::string, int>{});
+  in_place(std::unordered_map<std::string, int>{});
+
+  std::vector<bool> flags{true, true, true};
+  Keeper::load(kept_of(std::vector<bool>{false, true}), flags);
+  ZEN_CHECK((flags == std::vector<bool>{false, true}));
+}
+
 ZEN_TEST("what does not fit is left as it was") {
   Foe f;
   Keeper::load(*Kept::from_text(R"({"health": 5000000000, "mood": "x", "new": 1, "at": {"y": 9}})"), f);
