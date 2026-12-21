@@ -186,6 +186,8 @@ bool Font::open() {
   for (std::uint32_t i = 0; i < maps; ++i) {
     const std::size_t at = cmap + u32(cmap + 4 + std::size_t(i) * 8 + 4);
     const int format = int(u16(at));
+    // A map that says it goes on past the end of the file is no map.
+    if (format == 12 && (at + 16 > _bytes.size() || u32(at + 12) > (_bytes.size() - at - 16) / 12)) continue;
     if ((format == 4 || format == 12) && format > _cmap_format) {
       _cmap = at;
       _cmap_format = format;
@@ -299,20 +301,20 @@ std::size_t Font::character_at(std::string_view line, double size, double x) con
   return line.size();
 }
 
-void Font::outline(std::uint32_t glyph, double a, double b, double c, double d, double x, double y,
-                   std::vector<Contour>& out, int depth) const {
-  if (glyph >= _glyphs || depth > 6) return;
+bool Font::outline(std::uint32_t glyph, double a, double b, double c, double d, double x, double y,
+                   std::vector<Contour>& out, int depth, Allowance& left) const {
+  if (glyph >= _glyphs) return true;
+  if (depth > 6 || --left.parts < 0) return false; // made of itself, as like as not
   const auto offset = [&](std::uint32_t g) -> std::size_t {
     return _long_loca ? u32(_loca + 4 * std::size_t(g)) : 2 * std::size_t(u16(_loca + 2 * std::size_t(g)));
   };
-  if (offset(glyph + 1) <= offset(glyph)) return; // nothing to draw, as for a space
+  if (offset(glyph + 1) <= offset(glyph)) return true; // nothing to draw, as for a space
   std::size_t at = _glyf + offset(glyph);
   const int contours = i16(at);
   at += 10;
 
   if (contours < 0) { // made of other glyphs
     std::uint32_t flags = 0;
-    int parts = 0;
     do {
       flags = u16(at);
       const std::uint32_t part = u16(at + 2);
@@ -339,17 +341,22 @@ void Font::outline(std::uint32_t glyph, double a, double b, double c, double d, 
       } else if (flags & 0x80) {
         pa = part_of_one(), pb = part_of_one(), pc = part_of_one(), pd = part_of_one();
       }
-      outline(part, a * pa + c * pb, b * pa + d * pb, a * pc + c * pd, b * pc + d * pd,
-              a * dx + c * dy + x, b * dx + d * dy + y, out, depth + 1);
-    } while ((flags & 0x20) && ++parts < 64);
-    return;
+      if (!outline(part, a * pa + c * pb, b * pa + d * pb, a * pc + c * pd, b * pc + d * pd,
+                   a * dx + c * dy + x, b * dx + d * dy + y, out, depth + 1, left))
+        return false;
+    } while (flags & 0x20);
+    return true;
   }
 
   std::vector<std::uint32_t> ends;
-  for (int i = 0; i < contours; ++i, at += 2) ends.push_back(u16(at));
+  for (int i = 0; i < contours; ++i, at += 2) {
+    if (i && u16(at) <= ends.back()) return false; // each ends after the one before it
+    ends.push_back(u16(at));
+  }
   const std::size_t points = ends.empty() ? 0 : std::size_t(ends.back()) + 1;
   at += 2 + u16(at); // past the hinting instructions
-  if (points > _bytes.size()) return;
+  if (points > _bytes.size() || points > left.points) return false;
+  left.points -= points;
 
   std::vector<std::uint8_t> flags;
   while (flags.size() < points) {
@@ -384,6 +391,7 @@ void Font::outline(std::uint32_t glyph, double a, double b, double c, double d, 
     first = std::size_t(end) + 1;
     if (contour.size() > 1) out.push_back(std::move(contour));
   }
+  return true;
 }
 
 namespace {
@@ -465,13 +473,13 @@ Glyph Font::draw_glyph(std::uint32_t glyph, double size, double shift, Color ink
   const double scale = size / _units;
   const auto runs = layers(glyph);
   std::vector<std::vector<Contour>> parts(runs.empty() ? 1 : runs.size());
-  if (runs.empty()) {
-    outline(glyph, scale, 0, 0, -scale, shift, 0, parts[0], 0); // y turned to grow down
-  } else {
-    for (std::size_t i = 0; i < runs.size(); ++i) outline(runs[i].first, scale, 0, 0, -scale, shift, 0, parts[i], 0);
+  Glyph out;
+  Allowance left;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    const std::uint32_t each = runs.empty() ? glyph : runs[i].first;
+    if (!outline(each, scale, 0, 0, -scale, shift, 0, parts[i], 0, left)) return out; // y turned to grow down
   }
 
-  Glyph out;
   double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
   for (const auto& contours : parts) {
     for (const Contour& contour : contours) {

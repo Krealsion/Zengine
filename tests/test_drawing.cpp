@@ -1,13 +1,63 @@
 #include <zengine/assets.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <zengine/bitmap.hpp>
 #include <zengine/graphics.hpp>
 #include <zengine/random.hpp>
 #include <zengine/rehearsal.hpp>
 
+extern const unsigned char zen_basic_font[];
+extern const unsigned long long zen_basic_font_size;
+
 using namespace zen;
+
+namespace {
+
+/// Basic, to be broken: the bytes of a font whose tables can be put in another's place.
+struct Broken {
+  std::string bytes{reinterpret_cast<const char*>(zen_basic_font), std::size_t(zen_basic_font_size)};
+
+  static std::string number(std::uint32_t v, int size) {
+    std::string out;
+    while (size--) out += char(v >> (8 * size));
+    return out;
+  }
+  std::uint32_t read(std::size_t at, int size) const {
+    std::uint32_t v = 0;
+    while (size--) v = v << 8 | std::uint8_t(bytes[at++]);
+    return v;
+  }
+  void write(std::size_t at, std::uint32_t v, int size) { bytes.replace(at, std::size_t(size), number(v, size)); }
+  /// Where the directory says where the table `tag` is.
+  std::size_t place(const char* tag) const { return bytes.find(tag) + 8; }
+  std::size_t table(const char* tag) const { return read(place(tag), 4); }
+  void put(const char* tag, const std::string& table) {
+    write(place(tag), std::uint32_t(bytes.size()), 4);
+    bytes += table;
+  }
+  /// Have this glyph in the place of every one there is.
+  void every_glyph(const std::string& glyph) {
+    write(table("head") + 50, 1, 2); // places in four bytes each
+    const std::size_t count = read(table("maxp") + 4, 2);
+    std::string places, all;
+    for (std::size_t i = 0; i <= count; ++i) {
+      places += number(std::uint32_t(all.size()), 4);
+      if (i < count) all += glyph;
+    }
+    put("glyf", all);
+    put("loca", places);
+  }
+};
+
+double seconds_of(const auto& what) {
+  const auto from = std::chrono::steady_clock::now();
+  what();
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+}
+
+} // namespace
 
 ZEN_TEST("a picture goes out as a png and comes back") {
   Random r(4);
@@ -47,6 +97,51 @@ ZEN_TEST("a glyph is drawn solid where it is solid") {
   ZEN_CHECK(solid > 300);
   ZEN_CHECK(Font::basic()->draw(' ', 100).coverage.empty());
   ZEN_CHECK(!Font::from_bytes("not a font"));
+}
+
+ZEN_TEST("a font whose map of characters says it is larger than the file is refused") {
+  Broken f;
+  using B = Broken;
+  // One map, of format 12, with more groups than there are bytes to hold them.
+  f.put("cmap", B::number(0, 2) + B::number(1, 2) + B::number(3, 2) + B::number(10, 2) + B::number(12, 4) +
+                    B::number(12, 2) + std::string(10, '\0') + B::number(0xFFFFFFFF, 4) + B::number(1, 4) +
+                    B::number(2, 4) + B::number(3, 4));
+  ZEN_CHECK(!Font::from_bytes(f.bytes));
+}
+
+ZEN_TEST("a letter whose contours do not follow one another is left out, and at once") {
+  Broken f;
+  std::string glyph = Broken::number(1000, 2) + std::string(8, '\0');
+  for (int i = 0; i < 1000; ++i) glyph += Broken::number(i % 2 ? 40000 : 0, 2);
+  glyph += std::string(2, '\0') + std::string(3, '\x37'); // no hinting, and three points that move
+  for (int i = 0; i < 160; ++i) glyph += "\x39\xff"; // and thousands that stay where those ended
+  f.every_glyph(glyph + "\x64\x64\x64\x64\x64\x64");
+  const auto font = Font::from_bytes(f.bytes);
+  ZEN_CHECK(font != nullptr);
+  if (font) ZEN_CHECK(seconds_of([&] { ZEN_CHECK_SAME(font->draw('A', 20).width, 0); }) < 1);
+}
+
+ZEN_TEST("a letter made of itself, or of too many others, is left out, and at once") {
+  for (const bool of_itself : {true, false}) {
+    Broken f;
+    const std::uint32_t parts = 16; // to the seventh power, were each followed all the way down
+    std::string glyph = Broken::number(0xFFFF, 2) + std::string(8, '\0');
+    for (std::uint32_t i = 0; i < parts; ++i)
+      glyph += Broken::number(i + 1 < parts ? 0x22 : 0x02, 2) + Broken::number(36, 2) + std::string(2, '\0');
+    f.every_glyph(glyph);
+    if (!of_itself) { // six deep, and then a glyph that is not there
+      const std::size_t at = f.table("glyf"), count = f.read(f.table("maxp") + 4, 2);
+      for (std::uint32_t g = 0; g < count; ++g)
+        for (std::uint32_t i = 0; i < parts; ++i)
+          f.write(at + g * glyph.size() + 12 + i * 6, g < 5 ? g + 1 : 0xFFF0, 2);
+      f.put("cmap", Broken::number(0, 2) + Broken::number(1, 2) + Broken::number(3, 2) + Broken::number(10, 2) +
+                        Broken::number(12, 4) + Broken::number(12, 2) + std::string(10, '\0') + Broken::number(1, 4) +
+                        Broken::number('A', 4) + Broken::number('A', 4) + Broken::number(0, 4));
+    }
+    const auto font = Font::from_bytes(f.bytes);
+    ZEN_CHECK(font != nullptr);
+    if (font) ZEN_CHECK(seconds_of([&] { ZEN_CHECK_SAME(font->draw('A', 20).width, 0); }) < 0.05);
+  }
 }
 
 ZEN_TEST("a sign or an emoji Basic lacks comes from the machine's fonts, an emoji in colour") {

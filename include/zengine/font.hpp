@@ -101,8 +101,15 @@ private:
   /// How much of each pixel of `box` (its size and place) the outlines cover.
   static std::vector<std::uint8_t> cover(std::vector<Contour> contours, const Glyph& box);
   double glyph_advance(std::uint32_t glyph) const;
-  void outline(std::uint32_t glyph, double a, double b, double c, double d, double x, double y,
-               std::vector<Contour>& out, int depth) const;
+  /// What one drawn glyph may still come to, so that a broken file cannot ask for hours or for all
+  /// the memory there is. A font counts a glyph's points in sixteen bits.
+  struct Allowance {
+    int parts = 1024;
+    std::size_t points = 65535;
+  };
+  /// Add a glyph's contours to `out`. False when the file is broken there.
+  bool outline(std::uint32_t glyph, double a, double b, double c, double d, double x, double y,
+               std::vector<Contour>& out, int depth, Allowance& left) const;
 
   std::uint32_t u8(std::size_t at) const;
   std::uint32_t u16(std::size_t at) const;
