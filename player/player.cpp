@@ -271,12 +271,14 @@ void Player::begin() {
   m.being_made = developing();
   if (_options.replay.empty()) {
     m.saves = _shelf->all();
+    m.remembered = _shelf->remembered();
   } else if (const Kept* saves = _recording.find("saves"); saves && saves->list()) {
     for (const Kept& s : *saves->list()) {
       const Kept::List* pair = s.list();
       if (pair && pair->size() == 2 && (*pair)[0].as_text())
         m.saves.push_back({*(*pair)[0].as_text(), as_bytes((*pair)[1].to_bytes())});
     }
+    if (const Kept* remembered = _recording.find("remembered")) m.remembered = as_bytes(remembered->to_bytes());
   }
   if (!_recording.find("steps")) {
     _recording["seed"] = _seed;
@@ -284,6 +286,7 @@ void Player::begin() {
     for (const msg::Save& s : m.saves)
       saves.push_back(Kept(Kept::List{Kept(s.slot), Kept::from_bytes(as_text(s.kept)).value_or(Kept{})}));
     _recording["saves"] = Kept(std::move(saves));
+    if (auto remembered = Kept::from_bytes(as_text(m.remembered))) _recording["remembered"] = std::move(*remembered);
     _recording["steps"] = Kept(Kept::List{});
   }
   tell(_game, m);

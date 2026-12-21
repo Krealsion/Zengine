@@ -175,8 +175,8 @@ protected:
   void stop_sound(const std::string& channel = {});
 
   // ---- saves ----
-  /// Keep the whole game, every state on the stack, under a name. Any words make a name but the
-  /// empty one, which is the place of what ZEN_REMEMBER keeps.
+  /// Keep the whole game, every state on the stack, under a name. Any words make a name; with
+  /// none, nothing is saved and the console says so.
   void save_game(const std::string& slot = "save");
   /// Go back to it when this update is over: every state is made again and told what it was. False
   /// when there is no such save.
@@ -225,6 +225,8 @@ private:
   GameState* under() const;
   void send(std::function<void(loom::Mail&)> what);
   void note(std::string words);
+  /// As note, in the way of what went wrong.
+  void complain(std::string words);
   GameState& enter(const detail::StateKind& kind, detail::Going how);
 
   StageCore& _stage;

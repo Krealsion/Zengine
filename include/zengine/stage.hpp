@@ -120,7 +120,7 @@ using StageAccepts = loom::Accept<msg::Begin, msg::Step, msg::Recall, msg::Chang
                                   msg::ShowBoxes, msg::Closing, Heard...>;
 template <class... Said>
 using StageEmits = loom::Emit<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound, msg::StopSound,
-                              msg::Save, msg::DropSave, msg::Note, msg::Quit, Said...>;
+                              msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::Quit, Said...>;
 
 template <class First>
 Window window_of() {

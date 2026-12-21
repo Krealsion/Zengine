@@ -105,9 +105,13 @@ Sound stops while the game is paused or its window is hidden.
 | `delete_save(slot)` | takes it away |
 | `saves()` | every name, in order |
 
-Any words make a name but the empty one, whose place is that of what `ZEN_REMEMBER` keeps. A load
-brings back the states, their kept members and the luck, and leaves the player's input and what is
-remembered as they are. A state whose class no longer exists is left out, and the console says so.
+Any words make a name. With none, `save_game` and `delete_save` do nothing, and the console says so.
+On Windows two names that differ only in their capitals are one file, so the later save takes the
+earlier one's place.
+
+A load brings back the states, their kept members and the luck, and leaves the player's input and
+what is remembered as they are. A state whose class no longer exists is left out, and the console
+says so.
 
 ## Other weaves
 

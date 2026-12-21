@@ -36,11 +36,17 @@ inline constexpr const char* workbench = "zengine.workbench";
 
 namespace zen::msg {
 
-/// A save, or what is remembered between runs when it has no name.
+/// A save. It has a name: one without is refused.
 struct Save {
   std::string slot;
   loom::Bytes kept;
   ZENGINE_SHAPE(Save, "zengine.Save", 1, ZEN_FIELDS(slot, kept));
+};
+
+/// To the shelf: what is remembered between runs. It is no save, and no save's name reaches it.
+struct Remember {
+  loom::Bytes kept;
+  ZENGINE_SHAPE(Remember, "zengine.Remember", 1, ZEN_FIELDS(kept));
 };
 
 /// To the game: what it needs to know of the outside. The first one starts it; another, sent when
@@ -49,8 +55,9 @@ struct Begin {
   std::string assets; ///< the folder its files are in
   std::int64_t seed = 0;
   std::vector<Save> saves;
+  loom::Bytes remembered; ///< as the last Remember said it, or empty
   bool being_made = true; ///< false for a game as it is handed to people
-  ZENGINE_SHAPE(Begin, "zengine.Begin", 1, ZEN_FIELDS(assets, seed, saves, being_made));
+  ZENGINE_SHAPE(Begin, "zengine.Begin", 1, ZEN_FIELDS(assets, seed, saves, remembered, being_made));
 };
 
 struct InputEvent {

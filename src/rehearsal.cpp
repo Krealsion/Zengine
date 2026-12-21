@@ -30,6 +30,7 @@ void RehearsalCore::swap(StageCore* core, loom::WeaveId id) {
   msg::Begin begin;
   begin.seed = 1;
   for (const auto& [slot, save] : _audience->saves) begin.saves.push_back(save);
+  begin.remembered = _audience->remembered;
   tell(begin);
   listen();
 }

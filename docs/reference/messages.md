@@ -26,7 +26,7 @@ roles and shapes.
 
 | Shape | What it says |
 |---|---|
-| `Begin` | the assets folder, the seed, the saves; the first starts the game, and later ones tell it again |
+| `Begin` | the assets folder, the seed, the saves, what is remembered; the first starts the game, and later ones tell it again |
 | `Step` | move on by `times` updates of `dt`, with what the player did since the last, and draw |
 | `Recall` | be as you were when this was kept |
 | `Change` | change one kept value, by its path from the top: `states/0/kept/ball/x` |
@@ -45,7 +45,8 @@ more than that.
 | `WindowWish`, `WindowWays` | screen | the window the game would like, and how it stands among the others |
 | `Copy` | screen | words for the clipboard |
 | `PlaySound`, `StopSound` | sound | what a state's `play` and `stop_sound` ask |
-| `Save`, `DropSave` | shelf | keep a save, or what is remembered when it has no name; forget one |
+| `Save`, `DropSave` | shelf | keep a save under its name; forget one |
+| `Remember` | shelf | what is remembered between runs, which is no save and has no name |
 | `Note` | conductor | a line that was logged, or what went wrong |
 | `Quit` | conductor | the game is over |
 

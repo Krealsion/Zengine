@@ -90,6 +90,7 @@ void GameState::stop_sound(const std::string& channel) {
 }
 
 void GameState::save_game(const std::string& slot) {
+  if (slot.empty()) return complain("save_game was given no name, so nothing was saved.");
   std::string bytes = _stage.kept().to_bytes();
   send([slot, kept = as_bytes(bytes)](loom::Mail& m) {
     m.send_to_role(role::shelf, msg::Save{slot, kept});
@@ -106,6 +107,7 @@ bool GameState::load_game(const std::string& slot) {
 bool GameState::has_save(const std::string& slot) const { return _stage._saves.contains(slot); }
 
 void GameState::delete_save(const std::string& slot) {
+  if (slot.empty()) return complain("delete_save was given no name, so nothing was deleted.");
   _stage._saves.erase(slot);
   send([slot](loom::Mail& m) { m.send_to_role(role::shelf, msg::DropSave{slot}); });
 }
@@ -119,6 +121,12 @@ std::vector<std::string> GameState::saves() const {
 void GameState::note(std::string words) {
   send([words = std::move(words)](loom::Mail& m) {
     m.send_to_role(role::conductor, msg::Note{words, false});
+  });
+}
+
+void GameState::complain(std::string words) {
+  send([words = std::move(words)](loom::Mail& m) {
+    m.send_to_role(role::conductor, msg::Note{words, true});
   });
 }
 
@@ -172,12 +180,11 @@ void StageCore::begin(const msg::Begin& m) {
   _assets = Assets(detail::path_of(m.assets));
   _saves.clear();
   for (const msg::Save& s : m.saves) {
-    if (!s.slot.empty()) {
-      _saves[s.slot] = as_text(s.kept);
-    } else if (auto memory = Kept::from_bytes(as_text(s.kept)); memory && !_begun) {
-      _memory = std::move(*memory);
-      _memory_said = as_text(s.kept);
-    }
+    if (!s.slot.empty()) _saves[s.slot] = as_text(s.kept);
+  }
+  if (auto memory = Kept::from_bytes(as_text(m.remembered)); memory && !_begun) {
+    _memory = std::move(*memory);
+    _memory_said = as_text(m.remembered);
   }
   _words.push_back([w = _window](loom::Mail& mail) {
     mail.send_to_role(role::screen,
@@ -395,7 +402,7 @@ void StageCore::note_remembered() {
     std::string bytes = _memory.to_bytes();
     if (bytes == _memory_said) return;
     _words.push_back([kept = as_bytes(bytes)](loom::Mail& m) {
-      m.send_to_role(role::shelf, msg::Save{"", kept});
+      m.send_to_role(role::shelf, msg::Remember{kept});
     });
     _memory_said = std::move(bytes);
   });

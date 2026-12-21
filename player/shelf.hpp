@@ -10,7 +10,7 @@
 
 namespace zen {
 
-class Shelf : public loom::WeaveBase<Shelf, msg::Held, loom::Accept<msg::Save, msg::DropSave>,
+class Shelf : public loom::WeaveBase<Shelf, msg::Held, loom::Accept<msg::Save, msg::DropSave, msg::Remember>,
                                      loom::Emit<msg::Note>> {
 public:
   /// With no folder it keeps nothing.
@@ -18,11 +18,15 @@ public:
 
   void on(const msg::Save& m, loom::Mail& mail);
   void on(const msg::DropSave& m, loom::Mail& mail);
+  void on(const msg::Remember& m, loom::Mail& mail);
 
   std::vector<msg::Save> all() const;
+  /// What is remembered between runs, or nothing.
+  loom::Bytes remembered() const;
 
 private:
-  std::filesystem::path file_of(const std::string& slot) const;
+  /// Put `kept` in the file `name` in the folder, whole or not at all.
+  void write(const std::string& name, const loom::Bytes& kept, loom::Mail& mail);
   std::filesystem::path _folder;
 };
 

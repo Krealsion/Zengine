@@ -26,7 +26,9 @@ public:
 
 class Play : public GameState {
 public:
-  using GameState::window_ways; // for the cases to ask as a game would
+  // For the cases to ask as a game would.
+  using GameState::window_ways, GameState::save_game, GameState::delete_save, GameState::has_save,
+      GameState::saves;
   int level = 1;
   Vector2 at{100, 100};
   int hits = 0, starts = 0, best = 0, not_kept = 0, heard = 0;
@@ -314,6 +316,17 @@ ZEN_TEST("a best score made a moment ago outlasts a load") {
   g.press(Key::L);
   g.step();
   ZEN_CHECK_SAME(g.state<Fragile>()->best, 100);
+}
+
+ZEN_TEST("a save has to have a name") {
+  Game g;
+  Play& p = *g.state<Play>();
+  p.save_game("");
+  p.delete_save("");
+  g.step();
+  ZEN_CHECK(!p.has_save("") && p.saves().empty());
+  ZEN_CHECK_SAME(g.notes().size(), 2u);
+  for (const std::string& words : g.notes()) ZEN_CHECK(words.find("name") != std::string::npos);
 }
 
 ZEN_TEST("a component can take itself out when clicked") {

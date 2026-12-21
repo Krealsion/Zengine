@@ -44,6 +44,26 @@ int step_of(const Player& player, int version) {
   return -1;
 }
 
+/// A game that is in this program, as one that is handed out has it.
+template <class First>
+Player::Options built_in(const Folder& folder) {
+  Player::Options o = options(folder, {});
+  o.weaves.clear();
+  o.built_in = [](loom::Switchboard& bus) { return mount_stage<Stage<First>>(bus, role::game); };
+  return o;
+}
+
+Player::Event key(double at, Key k) { return {at, {std::int64_t(Event::Kind::KeyDown), std::int64_t(k), 0, 0, ""}, {}}; }
+
+class Remembers : public GameState {
+public:
+  int best = 0;
+  ZEN_REMEMBER(best);
+  void update(double) override {
+    if (input.pressed(Key::B)) best = 100;
+    if (input.pressed(Key::S)) save_game("");
+  }
+};
 struct Wisher : loom::WeaveBase<Wisher, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::WindowWish, msg::Picture>> {
   void on(const msg::Note&, loom::Mail&) {}
 };
@@ -134,16 +154,37 @@ ZEN_TEST("saves are kept in files, and broken files are passed over") {
   Kept kept{Kept::Map{}};
   kept["level"] = 3;
   send(msg::Save{"slot/1: \"mine\"", as_bytes(kept.to_bytes())}); // no file could be called that
-  send(msg::Save{"", as_bytes(kept.to_bytes())});
-  ZEN_CHECK_SAME(raw->all().size(), 2u);
+  send(msg::Remember{as_bytes(kept.to_bytes())});
+  send(msg::Save{"", as_bytes(Kept(Kept::Map{}).to_bytes())}); // no name is not the memory's
+  send(msg::DropSave{""});
+  ZEN_CHECK_SAME(raw->all().size(), 1u);
   for (const msg::Save& s : raw->all()) {
-    ZEN_CHECK(s.slot.empty() || s.slot == "slot/1: \"mine\"");
+    ZEN_CHECK_SAME(s.slot, "slot/1: \"mine\"");
     ZEN_CHECK(Kept::from_bytes(as_text(s.kept)) == kept);
   }
+  ZEN_CHECK(Kept::from_bytes(as_text(raw->remembered())) == kept);
   std::ofstream(folder.path / "saves" / "half.save.json") << "{ \"states\": [";
-  ZEN_CHECK_SAME(raw->all().size(), 2u);
-  send(msg::DropSave{"slot/1: \"mine\""});
+  std::ofstream(folder.path / "saves" / u8"\u65e5\u672c \U0001F600.txt") << "somebody else's";
   ZEN_CHECK_SAME(raw->all().size(), 1u);
+  send(msg::DropSave{"slot/1: \"mine\""});
+  ZEN_CHECK_SAME(raw->all().size(), 0u);
+}
+
+ZEN_TEST("a save with no name leaves what is remembered as it was") {
+  const Folder folder;
+  const auto run = [&](std::vector<Player::Event> script) {
+    Player::Options o = built_in<Remembers>(folder);
+    o.saves = folder.path / "saves";
+    o.script = std::move(script);
+    o.after = 3;
+    Player player(std::move(o));
+    player.run();
+    const Kept kept = player.now();
+    const Kept* best = kept.at("states/0/kept/best");
+    return best ? best->as_whole().value_or(-1) : -1;
+  };
+  ZEN_CHECK_SAME(run({key(0.1, Key::B), key(2.5, Key::S)}), 100); // after it was noted
+  ZEN_CHECK_SAME(run({}), 100);
 }
 
 ZEN_TEST("a game in a folder with any letters in its name runs, with its files, made or handed out") {

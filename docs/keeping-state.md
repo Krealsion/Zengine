@@ -107,8 +107,9 @@ public:
 };
 ```
 
-Give a name to have more than one: `save_game("before the dragon")`. Any words make a name, except
-none at all. `saves()` lists them and `delete_save` takes one away.
+Give a name to have more than one: `save_game("before the dragon")`. Any words make a name; with
+none at all, nothing is saved, and the console says so. `saves()` lists them and `delete_save` takes
+one away.
 
 On Windows the saves are files in `%APPDATA%\Zengine\<the game's name>`, as text you can open and
 read. `--saves <folder>` keeps them somewhere else, and a run without a window keeps none unless it
