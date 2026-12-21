@@ -47,10 +47,13 @@ that name, whatever its case, or `Key::None`. The command line's `--do` takes th
 
 ## Words
 
-`typed()` and `pasted()` are the words of this update. The window hands over typed words only while
-a component that takes words has the keyboard, and that component uses them up, so a state's
-`update` finds `typed()` empty. Words pasted with Ctrl+V reach `update` when no such component has
-the keyboard.
+`typed()` and `pasted()` are the words of this update: those the keyboard made, and those pasted
+with Ctrl+V. A component that takes words uses them up while it has the keyboard, and otherwise they
+reach `update`.
+
+The window takes typed words from the system only while somebody wants them: a component that takes
+words has the keyboard, or the state's last `update` asked `typed()`. So ask in every update in
+which the player may be typing. The first ask finds nothing, and turns it on.
 
 ## Using something up
 

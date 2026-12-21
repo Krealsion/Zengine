@@ -124,9 +124,8 @@ hears it, from the top.
 
 `ZEN_GAME(First, Hears<...>, Says<...>)` names every shape heard and said. These lists hold only the
 shapes of the game's own; Zengine's are there already. A shape missing from `Hears` never arrives.
-One missing from `Says` gets through while the game is being made, where everything the game's build
-names is trusted, and is refused in the game as it is handed out and in a rehearsal. So name each
-one as you begin to tell it.
+One missing from `Says` is not sent, and the workbench and the console say so, once for each shape:
+while the game is being made, in the game as it is handed out and in a rehearsal alike.
 
 ## ZEN_GAME
 

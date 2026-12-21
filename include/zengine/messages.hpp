@@ -84,7 +84,7 @@ struct Picture {
   std::int64_t step = 0;
   loom::Bytes ink; ///< what zen::read_ink reads
   std::int64_t cursor = 0;
-  bool wants_words = false; ///< the player is typing
+  bool wants_words = false; ///< somebody is there to take the words the player types
   bool rests = false;       ///< nothing will change until the player does something
   ZENGINE_SHAPE(Picture, "zengine.Picture", 1, ZEN_FIELDS(step, ink, cursor, wants_words, rests));
 };

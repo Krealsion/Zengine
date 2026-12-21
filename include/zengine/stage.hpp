@@ -23,6 +23,9 @@ class StageCore {
 public:
   StageCore(const detail::StateKind& first, Window window) : _first(first), _window(std::move(window)) {}
   ~StageCore();
+  /// The shapes the weave it runs in declares it says. What is not among them is not sent, also
+  /// where Loom would let it by, so that a game speaks no less once it is handed out.
+  void says(const std::vector<std::shared_ptr<const loom::Schema>>& shapes);
 
   void begin(const msg::Begin& begin);
   void step(const msg::Step& step);
@@ -83,6 +86,7 @@ private:
   Random _random;
   Assets _assets;
   std::string _asset_folder;
+  std::set<std::pair<std::string, std::uint32_t>> _says, _refused; ///< shapes; refused: said so once
   Vector2 _size{960, 600};
   std::map<std::string, std::string> _saves; ///< the kept bytes of each, by slot
   Kept _memory{Kept::Map{}};                 ///< what states remember, by type
@@ -167,7 +171,9 @@ class Stage<First, Hears<Heard...>, Says<Said...>>
                              detail::StageEmits<Said...>>,
       public detail::StageHandlers<Stage<First, Hears<Heard...>, Says<Said...>>> {
 public:
-  Stage() : _core(detail::KindOf<First>::it, detail::window_of<First>()) {}
+  Stage() : _core(detail::KindOf<First>::it, detail::window_of<First>()) {
+    _core.says(this->emitted_schemas());
+  }
 
   using detail::StageHandlers<Stage>::on;
   template <class T>

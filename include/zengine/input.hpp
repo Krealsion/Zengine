@@ -116,11 +116,14 @@ public:
   /// How far the wheel turned this frame, up and left positive.
   Vector2 wheel() const { return _wheel; }
 
-  /// The words typed this frame, and the words pasted. The window hands over typed words only
-  /// while a component that takes words has the keyboard, and that component uses them up: `typed`
-  /// is for such a component's `on_keys`, and a state's `update` finds it empty. Words pasted with
-  /// Ctrl+V reach `update` when no such component has the keyboard.
-  const std::string& typed() const { return _typed; }
+  /// The words typed this frame, and the words pasted. A component that takes words uses them up
+  /// while it has the keyboard; otherwise they reach `update`. The window takes typed words from
+  /// the system only while somebody wants them: such a component, or a state whose last update
+  /// asked `typed`. So ask in every update in which the player may be typing.
+  const std::string& typed() const {
+    _typed_asked = true;
+    return _typed;
+  }
   const std::string& pasted() const { return _pasted; }
 
   /// Use something up, so that nothing after this sees it happen. A key or button that is down
@@ -157,6 +160,9 @@ private:
   Vector2 _mouse, _moved, _wheel;
   bool _over = false;
   std::string _typed, _pasted;
+
+  friend class StageCore;
+  mutable bool _typed_asked = false;
 
   friend struct detail::KeepAccess;
   void zen_keep(Keeper& k);

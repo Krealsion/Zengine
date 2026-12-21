@@ -55,7 +55,7 @@ A test program run by itself takes words, and runs the tests whose names hold on
 | `step(10)` | lets ten updates go by, sixty to a second |
 | `press`, `hold`, `release` | one key: down and up, down, up |
 | `click`, `move_mouse`, `drag`, `turn_wheel` | the mouse |
-| `type("Ada")` | words, for the text box that has the keyboard |
+| `type("Ada")` | words, for the text box that has the keyboard, or a state that asks `input.typed()` |
 
 Then look at what came of it. `sounds()` are those it played, `notes()` is what it logged,
 `states()` how many states are on the stack, `over()` whether it ended, and `trouble()` what it said

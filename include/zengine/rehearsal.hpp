@@ -74,7 +74,8 @@ public:
   /// Put a key down, and leave it there until release.
   void hold(Key key);
   void release(Key key);
-  /// Words, as the keyboard makes them: for the text box that has the keyboard.
+  /// Words, as the keyboard makes them. They go nowhere, as in a window, unless a text box has the
+  /// keyboard or the state's last update asked for `input.typed()`.
   void type(const std::string& words);
   void move_mouse(Vector2 to);
   void click(Vector2 at);

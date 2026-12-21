@@ -286,7 +286,9 @@ void Screen::arrange() {
 void Screen::on(const msg::Picture& m, loom::Mail& mail) {
   Pane* pane = mail.sender() == game.from ? &game : mail.sender() == workbench.from ? &workbench : nullptr;
   if (!pane) return; // a picture from a stage that is not shown here
-  if (pane->picture.ink != m.ink || pane->picture.cursor != m.cursor) _changed = true;
+  if (pane->picture.ink != m.ink || pane->picture.cursor != m.cursor ||
+      pane->picture.wants_words != m.wants_words)
+    _changed = true;
   pane->picture = m;
   pane->marks = read_ink(as_text(m.ink));
 }

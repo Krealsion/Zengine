@@ -190,16 +190,18 @@ public:
   // Public, so that a helper the game makes (a client of another weave's, say) can speak and hear
   // for it; what it says and hears is still among the game's Says<...> and Hears<...>.
   /// Say something to whoever holds a role on the bus; tell_all says it to every weave that accepts
-  /// the shape. The shape has to be among the game's Says<...>:
-  /// `ZEN_GAME(Pong, zen::Hears<Reply>, zen::Says<Question>)`.
+  /// the shape. The shape has to be among the game's Says<...>, or nothing is sent and the console
+  /// says so: `ZEN_GAME(Pong, zen::Hears<Reply>, zen::Says<Question>)`.
   template <class T>
   void tell(std::string role, T message) {
+    if (!may_say(*loom::schema_of<T>())) return;
     send([role = std::move(role), message = std::move(message)](loom::Mail& m) {
       m.send_to_role(role, message);
     });
   }
   template <class T>
   void tell_all(T message) {
+    if (!may_say(*loom::schema_of<T>())) return;
     send([message = std::move(message)](loom::Mail& m) { m.publish(message); });
   }
   /// Do this when such a message arrives, wherever on the stack this state is. Call it in the
@@ -223,6 +225,7 @@ private:
   friend class StageCore;
   GameState* under() const;
   void send(std::function<void(loom::Mail&)> what);
+  bool may_say(const loom::Schema& shape);
   void note(std::string words);
   /// As note, in the way of what went wrong.
   void complain(std::string words);

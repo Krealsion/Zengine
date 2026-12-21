@@ -81,9 +81,14 @@ Components look at the input before `update` does, and use up what is theirs. A 
 not also a shot fired, and letters typed into a text box do not also move the player. You write
 nothing for this.
 
-It decides where typed words go. The window hands over typed words only while a component that takes
-words, such as a `TextBox`, has the keyboard, and that component uses them. So to read a name, a
-password or a command, put a `TextBox` on the screen and read the string you gave it.
+It decides where typed words go, too. To read a name, a password or a command, put a `TextBox` on
+the screen and read the string you gave it: while it has the keyboard, it uses the words.
+
+For a game that is itself about typing, `input.typed()` is what was typed in this update, with every
+accent and capital as the keyboard makes them. Ask it in each update in which the player may be
+typing. The window takes typed words from the system only while a state asks, or a component wants
+them, so that in any other game a keyboard that composes its letters does not get between the player
+and the keys. A [rehearsal](testing-a-game.md) goes by the same rule.
 
 Three keys are kept by the program the game runs in, and never reach the game: F1, F11 and F12.
 While the workbench is open, F2, F3 and F4 are kept as well ([the workbench's
@@ -126,7 +131,7 @@ following:
 - Say why a jump asks `pressed` and a walk asks `held`.
 - Make a shot stronger the longer its key was held.
 - Tell where the mouse is in the game, and whether a component has it.
-- Take a player's name, and say why `update` does not see its letters.
+- Take a player's name, and say who uses its letters.
 - Let the player choose another key, and have the game still know it tomorrow.
 
 If one of these feels out of reach, its section above is the place to read again.

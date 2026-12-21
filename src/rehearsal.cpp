@@ -71,7 +71,8 @@ void RehearsalCore::press(Key key) {
 void RehearsalCore::hold(Key key) { send_events({event(Event::Kind::KeyDown, std::int64_t(key))}); }
 void RehearsalCore::release(Key key) { send_events({event(Event::Kind::KeyUp, std::int64_t(key))}); }
 void RehearsalCore::type(const std::string& words) {
-  send_events({event(Event::Kind::Typed, 0, {}, words)});
+  if (_audience->picture.wants_words) send_events({event(Event::Kind::Typed, 0, {}, words)});
+  else step();
 }
 
 void RehearsalCore::move_mouse(Vector2 to) {

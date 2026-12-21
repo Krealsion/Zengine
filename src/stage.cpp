@@ -29,7 +29,9 @@ const detail::StateKind& detail::add_kind(StateKind kind) {
   return kinds().insert_or_assign(std::move(name), std::move(kind)).first->second;
 }
 
-PlainStage::PlainStage(const detail::StateKind& first, Window window) : _core(first, std::move(window)) {}
+PlainStage::PlainStage(const detail::StateKind& first, Window window) : _core(first, std::move(window)) {
+  _core.says(emitted_schemas());
+}
 PlainStage::~PlainStage() = default;
 loom::Value PlainStage::snapshot() const {
   return loom::to_value(msg::Held{as_bytes(_core.snapshot())});
@@ -62,6 +64,16 @@ double GameState::width() const { return _stage._size.x; }
 double GameState::height() const { return _stage._size.y; }
 GameState* GameState::under() const { return _stage.under(this); }
 void GameState::send(std::function<void(loom::Mail&)> what) { _stage._words.push_back(std::move(what)); }
+
+bool GameState::may_say(const loom::Schema& shape) {
+  std::pair<std::string, std::uint32_t> named{shape.name(), shape.version()};
+  if (_stage._says.contains(named)) return true;
+  if (_stage._refused.insert(named).second)
+    complain("The game told a " + named.first + ", which is not among its Says<...>, so it was not "
+             "sent. Name it in ZEN_GAME.");
+  return false;
+}
+
 void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr}); }
 void GameState::exit() { _stage._over = true; }
 
@@ -143,6 +155,10 @@ GameState* StageCore::under(const GameState* s) const {
     if (_stack[i].get() == s) return i ? _stack[i - 1].get() : nullptr;
   }
   return top(); // made, and not yet on the stack
+}
+
+void StageCore::says(const std::vector<std::shared_ptr<const loom::Schema>>& shapes) {
+  for (const auto& shape : shapes) _says.emplace(shape->name(), shape->version());
 }
 
 template <class F>
@@ -260,6 +276,7 @@ void StageCore::update_once(double dt) {
     _input = std::move(theirs);
   }
   GameState* const s = top();
+  _input._typed_asked = false;
   s->update(dt);
   s->_time += dt;
   settle_moves();
@@ -353,7 +370,7 @@ void StageCore::draw(std::int64_t step) {
   if (GameState* const s = top()) {
     Interface& ui = s->_interface;
     picture.cursor = std::int64_t(ui.cursor());
-    picture.wants_words = ui.wants_words();
+    picture.wants_words = ui.wants_words() || _input._typed_asked;
     // Half a second for a button to fade and a list to come to rest. Not while words are typed: the
     // caret blinks.
     picture.rests = !_trouble.empty() || (s->rests && _still > 30 && !ui.wants_words());

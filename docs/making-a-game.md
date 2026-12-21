@@ -219,7 +219,8 @@ The game has three things to say.
 - `tell("riddler", Riddle{3})` sends a message to whoever holds the role `riddler`.
 - `hear<Answer>([this](const Answer& a) { ... })`, in the constructor, says what to do when one
   arrives.
-- `ZEN_GAME(Game, Hears<Answer>, Says<Riddle>)` names both, so that Loom lets them through.
+- `ZEN_GAME(Game, Hears<Answer>, Says<Riddle>)` names both, so that they are let through. What is
+  told and not named there is not sent, and the console says so.
 
 CMake is told about the other weave, and gives it its role.
 

@@ -41,7 +41,7 @@ Each of these takes an update or more, so the game has seen it when the call ret
 |---|---|
 | `press(key)` | down in one update, up in the next |
 | `hold(key)`, `release(key)` | down, until it is let go |
-| `type(words)` | typed words |
+| `type(words)` | typed words, which go where a [window's](input.md#words) would |
 | `move_mouse(to)`, `click(at)`, `drag(from, to)` | the mouse, in the game's pixels |
 | `click(words)` | clicks the component of the top state that says exactly this, or else the first that holds it; the test fails when none does |
 | `turn_wheel(notches)` | more than 0 for up, where the mouse is |

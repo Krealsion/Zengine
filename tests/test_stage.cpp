@@ -111,6 +111,30 @@ public:
   void start() override { push<Fragile>(); }
 };
 
+/// Reads the words typed for itself, with no component to take them, once it is told to.
+class Typist : public GameState {
+public:
+  bool listening = false;
+  std::string words;
+  ZEN_KEEP(listening, words);
+  void update(double) override {
+    if (listening) words += input.typed();
+    if (input.pressed(Key::Enter)) listening = !listening;
+  }
+};
+
+/// Says more than its ZEN_GAME names.
+class Chatty : public GameState {
+public:
+  void update(double) override {
+    if (input.pressed(Key::Q)) tell("riddler", Question{1}), tell_all(Question{2});
+  }
+};
+struct Riddler : loom::WeaveBase<Riddler, msg::Held, loom::Accept<Question>, loom::Emit<Answer>> {
+  int asked = 0;
+  void on(const Question&, loom::Mail&) { ++asked; }
+};
+
 class Red : public GameState {
 public:
   Red() { theme.ground = colors::red; }
@@ -358,6 +382,71 @@ ZEN_TEST("a save has to have a name") {
   ZEN_CHECK(!p.has_save("") && p.saves().empty());
   ZEN_CHECK_SAME(g.notes().size(), 2u);
   for (const std::string& words : g.notes()) ZEN_CHECK(words.find("name") != std::string::npos);
+}
+
+ZEN_TEST("a state that asks for the words typed is given them, by the window as in a rehearsal") {
+  Rehearsal<Typist> g;
+  g.type("lost");
+  g.press(Key::Enter);
+  g.type("found");
+  g.press(Key::Enter);
+  g.step();
+  g.type("lost");
+  ZEN_CHECK_SAME(g.state<Typist>()->words, "found");
+
+  // What the window goes by: it takes words from the system only while a picture says so.
+  loom::Switchboard bus;
+  auto made = std::make_unique<detail::Audience>();
+  const detail::Audience& window = *made;
+  loom::Grant grant = loom::emit_default_grant(*made);
+  const loom::WeaveId from = bus.register_weave(
+      std::move(made), std::move(grant), std::vector<std::string>{role::conductor, role::screen});
+  Stage<Typist>* stage = nullptr;
+  const loom::WeaveId id = mount_stage<Stage<Typist>>(bus, role::game, &stage);
+  const auto tell = [&](const auto& m) {
+    bus.send(id, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  const auto wants_words_when = [&](bool listening) {
+    static_cast<Typist*>(stage->core().top())->listening = listening;
+    tell(msg::Step{.dt = 1.0 / 60, .width = 800, .height = 600});
+    return window.picture.wants_words;
+  };
+  tell(msg::Begin{});
+  ZEN_CHECK(!wants_words_when(false));
+  ZEN_CHECK(wants_words_when(true));
+  ZEN_CHECK(!wants_words_when(false));
+}
+
+ZEN_TEST("a message that is not among the game's Says is refused in words, whatever its library may send") {
+  loom::Switchboard bus;
+  auto riddler = std::make_unique<Riddler>();
+  const Riddler& heard = *riddler;
+  bus.register_weave(std::move(riddler), loom::Grant{}, std::string("riddler"));
+  auto audience = std::make_unique<detail::Audience>();
+  const detail::Audience& said = *audience;
+  loom::Grant grant = loom::emit_default_grant(*audience);
+  const loom::WeaveId from = bus.register_weave(
+      std::move(audience), std::move(grant), std::vector<std::string>{role::conductor, role::screen});
+  // As the player loads a game that is being made: Loom lets its library say anything.
+  auto stage = std::make_unique<Stage<Chatty>>();
+  Stage<Chatty>* raw = stage.get();
+  const loom::WeaveId id =
+      bus.register_weave(std::move(stage), std::move(loom::Grant{}.allow_any()), std::string(role::game));
+  raw->zen_set_self(id);
+  const auto tell = [&](const auto& m) {
+    bus.send(id, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  tell(msg::Begin{});
+  for (int i = 0; i < 3; ++i)
+    tell(msg::Step{.dt = 1.0 / 60, .width = 800, .height = 600,
+                   .events = {{std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::Q)}}});
+  ZEN_CHECK_SAME(heard.asked, 0);
+  ZEN_CHECK_SAME(said.notes.size(), 1u); // once, however often it is told
+  ZEN_CHECK(!said.notes.empty() && said.notes[0].trouble &&
+            said.notes[0].words.find("Question") != std::string::npos &&
+            said.notes[0].words.find("Says") != std::string::npos);
 }
 
 ZEN_TEST("a component can take itself out when clicked") {
