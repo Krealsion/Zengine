@@ -1,0 +1,99 @@
+#pragma once
+
+// What ties one state's components together: which the mouse is on, which has the keyboard, and
+// when each is laid out and drawn. A state owns one; a game has no need to touch it.
+
+#include <zengine/ui/components.hpp>
+
+#include <map>
+
+namespace zen {
+
+class Interface {
+public:
+  Interface(Theme* theme, Assets* assets) : _theme(theme), _assets(assets) {
+    _root.attach(this);
+    _over.stacked();
+    _over.attach(this);
+  }
+
+  Layout& root() { return _root; }
+
+  /// Give the components what the player did. `raw` is all of it; what they use is taken out of
+  /// `left`, which is what the game sees.
+  void handle(const Input& raw, Input& left);
+  /// Move on, read every live value again, and put everything in its place.
+  void lay_out(Vector2 size, double dt);
+  void draw(Graphics& g);
+  /// The edges of every component, and what the one under the mouse is.
+  void draw_boxes(Graphics& g) const;
+
+  Component* focused() const { return _focused; }
+  bool focus_shown() const { return _focused && _by_keys; }
+  void focus(Component* c, bool by_keys = false);
+  Component* held() const { return _held; }
+  Cursor cursor() const { return _cursor; }
+  bool wants_words() const;
+  const Theme& theme() const { return *_theme; }
+  Assets* assets() const { return _assets; }
+  Vector2 size() const { return _size; }
+  Vector2 mouse() const { return _mouse; }
+
+  /// Words for the clipboard, put there by a text box.
+  void copy(std::string words) { _copied = std::move(words); }
+  std::optional<std::string> take_copied() { return std::exchange(_copied, std::nullopt); }
+
+  /// What the component under the mouse is, following popups, clips and what covers what.
+  Component* at(Vector2 where) const;
+  /// Click it, as if the mouse had.
+  void click(Component& c);
+
+  /// A context menu of `items` at `at`, over everything, in place of one already open.
+  void open_menu(std::vector<MenuItem> items, Vector2 at);
+  void close_menu();
+  /// The menu open now, or null.
+  Layout* open_menu_now() const { return _open_menu; }
+  /// The hover card shown now, or null.
+  Layout* card_now() const { return _card; }
+
+  /// Put where everything is scrolled to, and the like, into a Kept or back.
+  void keep(Keeper& k);
+
+  /// Hold a component that was taken out until nothing can still be in the middle of using it.
+  void bury(std::unique_ptr<Component> c);
+  /// A component is going: let go of it everywhere.
+  void forget(Component* c);
+
+private:
+  Component* hit(Component& c, Vector2 where) const;
+  void collect(Component& c, std::vector<Component*>& out) const;
+  void move_focus(Vector2 toward);
+  Component* with_key(const Input& raw, Component& c) const;
+  void keep(Component& c, const std::string& path, Kept* into, const Kept* from);
+  void hover(Component* c);
+
+  Layout _root;
+  /// Over everything: an open context menu and a hover card.
+  Layout _over;
+  Layout* _open_menu = nullptr;
+  std::vector<MenuItem> _also; ///< offered inside, while a right click is being answered
+  Layout* _card = nullptr;
+  const Component* _card_of = nullptr; ///< compared, never followed
+  Vector2 _menu_at, _card_at;
+  Theme* _theme;
+  Assets* _assets;
+  Vector2 _size;
+  std::vector<std::unique_ptr<Component>> _buried;
+  Component* _hovered = nullptr;
+  Component* _held = nullptr;
+  Component* _focused = nullptr;
+  bool _by_keys = false, _started = false;
+  Vector2 _mouse;
+  double _rested = 0;
+  double _clock = 0, _first_click_at = -1; ///< seconds laid out; when a double click's first came
+  const Component* _first_click = nullptr;  ///< compared, never followed
+  Cursor _cursor = Cursor::Arrow;
+  std::optional<std::string> _copied;
+};
+
+} // namespace zen

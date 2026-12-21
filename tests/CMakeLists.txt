@@ -1,0 +1,27 @@
+zen_add_test(test-kept test_kept.cpp)
+zen_add_test(test-drawing test_drawing.cpp)
+zen_add_test(test-layout test_layout.cpp)
+zen_add_test(test-shade test_shade.cpp)
+zen_add_test(test-stage test_stage.cpp)
+
+# The player, with a game whose code is replaced twice while it runs.
+foreach(version 1 2 3)
+  add_library(live-${version} SHARED live/live_game.cpp)
+  target_link_libraries(live-${version} PRIVATE zengine zengine-warnings)
+  target_compile_definitions(live-${version} PRIVATE ZENGINE_AS_WEAVE LIVE_VERSION=${version})
+  loom_weave_build_contract(live-${version})
+endforeach()
+zen_add_test(test-player test_player.cpp)
+target_link_libraries(test-player PRIVATE zengine-player)
+target_compile_definitions(test-player PRIVATE
+  "LIVE_1=\"$<TARGET_FILE:live-1>\"" "LIVE_2=\"$<TARGET_FILE:live-2>\"" "LIVE_3=\"$<TARGET_FILE:live-3>\""
+  "PONG_CODE=\"$<TARGET_FILE:pong-code>\"")
+add_dependencies(test-player live-1 live-2 live-3 pong-code)
+zen_detail_copy_sdl(test-player)
+
+# The examples on the pages.
+include(../cmake/cut_examples.cmake)
+cut_examples("${CMAKE_CURRENT_SOURCE_DIR}/../README.md" readme)
+cut_examples("${CMAKE_CURRENT_SOURCE_DIR}/../docs/making-a-game.md" guide)
+zen_add_test(test-docs test_docs.cpp)
+target_include_directories(test-docs PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

@@ -1,0 +1,247 @@
+// The player: code that changes while a game runs, a run written down and done again, saves on
+// disk, and what comes out of the mixer.
+
+#include <player.hpp>
+#include <zengine/rehearsal.hpp>
+
+#include <chrono>
+#include <fstream>
+#include <thread>
+
+using namespace zen;
+namespace fs = std::filesystem;
+
+namespace {
+
+/// A folder of this test's own, gone when it is over.
+struct Folder {
+  fs::path path = fs::temp_directory_path() / std::format("zengine-test-{}", SDL_GetTicksNS());
+  Folder() { fs::create_directories(path); }
+  ~Folder() {
+    std::error_code ignored;
+    fs::remove_all(path, ignored);
+  }
+};
+
+Player::Options options(const Folder& folder, const fs::path& code) {
+  Player::Options o;
+  o.name = "live";
+  o.program = folder.path / "live.exe";
+  o.headless = true;
+  o.seed = 5;
+  o.weaves = {{code, role::game}};
+  return o;
+}
+
+/// The step at which this version of the game was first heard of.
+int step_of(const Player& player, int version) {
+  const std::string words = std::format("version {} at step ", version);
+  for (const msg::Note& n : player.said()) {
+    if (n.words.starts_with(words)) return std::stoi(n.words.substr(words.size()));
+  }
+  return -1;
+}
+
+struct Wisher : loom::WeaveBase<Wisher, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::WindowWish, msg::Picture>> {
+  void on(const msg::Note&, loom::Mail&) {}
+};
+struct AnySave : loom::WeaveBase<AnySave, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::Save, msg::DropSave>> {
+  void on(const msg::Note&, loom::Mail&) {}
+};
+
+} // namespace
+
+ZEN_TEST("new code is taken in while the game runs, and the game goes on from where it was") {
+  const Folder folder;
+  const fs::path code = folder.path / "live-code.dll";
+  fs::copy_file(LIVE_1, code);
+  Player::Options o = options(folder, code);
+  o.recipe = Recipe{}; // it watches its code, and has nothing to build it from
+
+  std::thread at_work([&] {
+    for (const char* next : {LIVE_2, LIVE_3}) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(700));
+      std::error_code failed;
+      fs::copy_file(next, code, fs::copy_options::overwrite_existing, failed);
+      fs::last_write_time(code, fs::file_time_type::clock::now(), failed);
+    }
+  });
+  Player player(std::move(o));
+  player.run(); // until the third version ends the game
+  at_work.join();
+
+  // Not one step was lost or done twice: the first version counted up, and the others down.
+  const int first = step_of(player, 1), second = step_of(player, 2), third = step_of(player, 3);
+  ZEN_CHECK_SAME(first, 1);
+  ZEN_CHECK(second > 1 && third > second);
+  const Kept kept = player.now();
+  const auto number = [&](const char* name) {
+    const Kept* at = kept.at(std::string("states/0/kept/") + name);
+    return at ? int(at->as_whole().value_or(-1)) : -1;
+  };
+  ZEN_CHECK(number("steps") >= third + 29);
+  ZEN_CHECK_SAME(number("count"), 2 * (second - 1) - number("steps"));
+  ZEN_CHECK_SAME(number("more"), 7); // new with the second version, so it is what that says
+  for (const msg::Note& n : player.said()) {
+    if (n.trouble) ZEN_CHECK_SAME(n.words, "");
+  }
+}
+
+ZEN_TEST("a run that was written down ends the same when it is done again") {
+  const Folder folder;
+  const fs::path file = folder.path / "run";
+  std::string first, again;
+  {
+    Player::Options o = options(folder, PONG_CODE);
+    o.record = file;
+    o.after = 12;
+    using Kind = Event::Kind;
+    o.script = {{0.2, {std::int64_t(Kind::KeyDown), std::int64_t(Key::Enter), 0, 0, ""}, {}},
+                {0.3, {std::int64_t(Kind::KeyUp), std::int64_t(Key::Enter), 0, 0, ""}, {}},
+                {2.0, {std::int64_t(Kind::KeyDown), std::int64_t(Key::S), 0, 0, ""}, {}},
+                {2.4, {std::int64_t(Kind::KeyUp), std::int64_t(Key::S), 0, 0, ""}, {}}};
+    Player player(std::move(o));
+    player.run();
+    first = player.now().to_text();
+  }
+  {
+    Player::Options o = options(folder, PONG_CODE);
+    o.replay = file;
+    o.seed = 99; // the run says what its luck was
+    Player player(std::move(o));
+    player.run();
+    again = player.now().to_text();
+  }
+  ZEN_CHECK(first.find("\"Pong\"") != std::string::npos);
+  ZEN_CHECK(first == again);
+}
+
+ZEN_TEST("saves are kept in files, and broken files are passed over") {
+  const Folder folder;
+  loom::Switchboard bus;
+  auto shelf = std::make_unique<Shelf>(folder.path / "saves");
+  Shelf* raw = shelf.get();
+  const loom::WeaveId id = bus.register_weave(std::move(shelf), loom::emit_default_grant(*raw), std::string(role::shelf));
+  auto game = std::make_unique<AnySave>();
+  AnySave* raw_game = game.get();
+  const loom::WeaveId from = bus.register_weave(std::move(game), loom::emit_default_grant(*raw_game), std::string(role::game));
+  const auto send = [&](const auto& m) {
+    bus.send(id, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  Kept kept{Kept::Map{}};
+  kept["level"] = 3;
+  send(msg::Save{"slot/1: \"mine\"", as_bytes(kept.to_bytes())}); // no file could be called that
+  send(msg::Save{"", as_bytes(kept.to_bytes())});
+  ZEN_CHECK_SAME(raw->all().size(), 2u);
+  for (const msg::Save& s : raw->all()) {
+    ZEN_CHECK(s.slot.empty() || s.slot == "slot/1: \"mine\"");
+    ZEN_CHECK(Kept::from_bytes(as_text(s.kept)) == kept);
+  }
+  std::ofstream(folder.path / "saves" / "half.save.json") << "{ \"states\": [";
+  ZEN_CHECK_SAME(raw->all().size(), 2u);
+  send(msg::DropSave{"slot/1: \"mine\""});
+  ZEN_CHECK_SAME(raw->all().size(), 1u);
+}
+
+
+ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in that pane's own pixels") {
+  ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
+  {
+    loom::Switchboard bus;
+    Assets assets;
+    auto made = std::make_unique<Screen>(Screen::Options{true, 1572, 600}, &assets);
+    Screen& screen = *made;
+    const loom::WeaveId id = bus.register_weave(std::move(made), loom::emit_default_grant(screen), std::string(role::screen));
+    auto wisher = std::make_unique<Wisher>();
+    Wisher* raw = wisher.get();
+    screen.game.from = bus.register_weave(std::move(wisher), loom::emit_default_grant(*raw), std::string(role::game));
+    // A game of 800 by 600 beside a workbench of 372: shown at its own size, 200 in from the left.
+    bus.send(id, loom::Message(loom::to_value(msg::WindowWish{"", 800, 600, true, true, false}), screen.game.from));
+    bus.drain_until_idle();
+    screen.share(372);
+
+    const auto mouse = [](Uint32 type, float x, float y) {
+      SDL_Event e{};
+      e.type = type;
+      if (type == SDL_EVENT_MOUSE_MOTION) e.motion.x = x, e.motion.y = y;
+      else e.button.x = x, e.button.y = y, e.button.button = SDL_BUTTON_LEFT;
+      SDL_PushEvent(&e);
+    };
+    const auto key = [](Uint32 type, SDL_Scancode code) {
+      SDL_Event e{};
+      e.type = type;
+      e.key.scancode = code;
+      SDL_PushEvent(&e);
+    };
+    const auto happened = [](Pane& pane) {
+      std::string out;
+      for (const msg::InputEvent& e : std::exchange(pane.events, {})) out += std::format("{}:{}@{},{} ", e.kind, e.which, e.x, e.y);
+      return out;
+    };
+    using Kind = Event::Kind;
+    const auto line = [](Kind kind, int which, int x, int y) { return std::format("{}:{}@{},{} ", int(kind), which, x, y); };
+
+    mouse(SDL_EVENT_MOUSE_MOTION, 300, 50);
+    mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 300, 50);
+    mouse(SDL_EVENT_MOUSE_MOTION, 1300, 60); // dragged over the workbench, and still the game's
+    mouse(SDL_EVENT_MOUSE_BUTTON_UP, 1300, 60);
+    key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_A);
+    screen.listen();
+    ZEN_CHECK_SAME(happened(screen.game), line(Kind::MouseMove, 0, 100, 50) + line(Kind::MouseDown, 0, 100, 50) +
+                                              line(Kind::MouseMove, 0, 1100, 60) + line(Kind::MouseUp, 0, 1100, 60) +
+                                              line(Kind::KeyDown, int(Key::A), 0, 0));
+    ZEN_CHECK_SAME(happened(screen.workbench), "");
+
+    mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 1300, 60);
+    mouse(SDL_EVENT_MOUSE_BUTTON_UP, 1300, 60);
+    key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_B); // the keys follow the click
+    key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F1); // and this one is nobody's but the player's
+    screen.listen();
+    ZEN_CHECK_SAME(happened(screen.workbench), line(Kind::MouseDown, 0, 100, 60) + line(Kind::MouseUp, 0, 100, 60) +
+                                                   line(Kind::KeyDown, int(Key::B), 0, 0));
+    ZEN_CHECK_SAME(happened(screen.game), line(Kind::Unfocused, 0, 0, 0));
+    ZEN_CHECK_SAME(screen.own_keys.size(), 1u);
+  }
+  SDL_Quit();
+}
+
+ZEN_TEST("sounds are mixed on their sides, take each other's channel, and end") {
+  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  ZEN_CHECK(SDL_Init(SDL_INIT_AUDIO));
+  {
+    Assets assets;
+    loom::Switchboard bus;
+    auto made = std::make_unique<Sounder>(&assets, false);
+    Sounder& sounder = *made;
+    const loom::WeaveId id = bus.register_weave(std::move(made), loom::emit_default_grant(sounder), std::string(role::sound));
+    const auto play = [&](const msg::PlaySound& m) {
+      bus.send(id, loom::Message(loom::to_value(m), id));
+      bus.drain_until_idle();
+      sounder.pause(true); // so that only this test listens
+    };
+    const auto loudest = [&](double seconds) {
+      const int frames = int(seconds * 48000);
+      std::vector<float> out(std::size_t(frames) * 2);
+      sounder.mix(out.data(), frames);
+      Vector2 most;
+      for (int i = 0; i < frames; ++i)
+        most = {std::max(most.x, double(std::abs(out[i * 2]))), std::max(most.y, double(std::abs(out[i * 2 + 1])))};
+      return most;
+    };
+    ZEN_CHECK(loudest(0.1) == Vector2(0, 0));
+    play({.side = 1, .from = 440, .to = 440, .seconds = 3});
+    Vector2 heard = loudest(0.1);
+    ZEN_CHECK(heard.x == 0 && heard.y > 0.1);
+    ZEN_CHECK(loudest(3) != Vector2(0, 0));
+    ZEN_CHECK(loudest(0.1) == Vector2(0, 0)); // it is over
+
+    play({.side = 1, .from = 440, .to = 440, .seconds = 3, .loops = true, .channel = "music"});
+    play({.side = -1, .from = 440, .to = 440, .seconds = 3, .loops = true, .channel = "music"});
+    heard = loudest(0.1);
+    ZEN_CHECK(heard.x > 0.1 && heard.y == 0); // the second in place of the first
+    (void)loudest(6);
+    ZEN_CHECK(loudest(0.5).x > 0.1); // and round again
+  }
+  SDL_Quit();
+}

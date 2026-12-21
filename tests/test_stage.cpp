@@ -1,0 +1,282 @@
+#include <zengine/rehearsal.hpp>
+
+using namespace zen;
+
+namespace {
+
+struct Question {
+  std::int64_t n = 0;
+  ZEN_SHAPE(Question, 1, ZEN_FIELDS(n));
+};
+struct Answer {
+  std::int64_t n = 0;
+  ZEN_SHAPE(Answer, 1, ZEN_FIELDS(n));
+};
+
+class Pause : public GameState {
+public:
+  Pause() {
+    see_through = true;
+    auto& box = root.add<Layout>().panel().pin(Spot::Middle).spacing(8).menu();
+    box.add<Text>("Paused");
+    box.add<Button>("Go on").key(Key::Escape).on_click([this] { pop(); });
+    box.add<Button>("Quit").on_click([this] { exit(); });
+  }
+};
+
+class Play : public GameState {
+public:
+  using GameState::window_ways; // for the cases to ask as a game would
+  int level = 1;
+  Vector2 at{100, 100};
+  int hits = 0, starts = 0, best = 0, not_kept = 0, heard = 0;
+  std::string name = "Ada";
+  bool loud = false;
+  double speed = 5;
+  int choice = 0;
+  ZEN_KEEP(level, at, hits, starts, name, loud, speed, choice);
+  ZEN_REMEMBER(best);
+
+  Play() {
+    root.add<Text>("Hits: {}", &hits);
+    root.add<Text>("Level {}", &level);
+    root.add<Button>("Hit").on_click([this] { ++hits; });
+    root.add<Button>("Break").on_click([] { throw std::runtime_error("it broke"); });
+    root.add<Button>("Gone").name("gone").on_click([this] { root.find("gone")->remove(); });
+    root.add<TextBox>(&name).name("name");
+    root.add<CheckBox>("Loud", &loud);
+    root.add<Slider>(&speed, 0, 10).name("speed");
+    root.add<DropDown>(Choices{"Easy", "Hard", "Cruel"}, &choice).name("choice");
+    auto& list = root.add<ScrollView>().size(200, 60).name("list");
+    for (int i = 0; i < 20; ++i) list.add<Text>("row {}", i);
+    hear<Answer>([this](const Answer& a) { heard = int(a.n); });
+  }
+  void start() override { ++starts; }
+  void update(double dt) override {
+    at += input.direction() * 60 * dt;
+    if (input.pressed(Key::Escape)) push<Pause>();
+    if (input.pressed(Key::F5)) save_game();
+    if (input.pressed(Key::F9)) load_game();
+    if (input.pressed(Key::N)) replace<Play>().level = level + 1;
+    if (input.clicked()) ++not_kept;
+    if (input.pressed(Key::Q)) tell(role::conductor, Question{4}), log("asked {}", 4);
+    if (hits > best) best = hits;
+  }
+  void draw(Graphics& g) override { g.fill_circle(at, 5, colors::red); }
+  Component* find(const char* what) { return root.find(what); }
+  static Window window() { return {.title = "Play", .width = 800, .height = 700}; }
+};
+
+using Game = Rehearsal<Play, Hears<Answer>, Says<Question>>;
+
+} // namespace
+
+ZEN_TEST("a game starts, draws, and answers a click") {
+  Game g;
+  ZEN_CHECK_SAME(g.trouble(), std::string());
+  ZEN_CHECK(g.sees("Hits: 0"));
+  g.click("Hit");
+  g.click("Hit");
+  ZEN_CHECK(g.sees("Hits: 2"));
+  ZEN_CHECK_SAME(g.state<Play>()->starts, 1);
+  ZEN_CHECK_SAME(g.state<Play>()->not_kept, 0); // the buttons had those clicks
+  g.click(Vector2{700, 600});
+  ZEN_CHECK_SAME(g.state<Play>()->not_kept, 1);
+}
+
+ZEN_TEST("keys move it, at the same speed whichever way") {
+  Game g;
+  g.hold(Key::Right);
+  g.step(59);
+  g.release(Key::Right);
+  ZEN_CHECK_NEAR(g.state<Play>()->at.x, 160, 1e-6);
+  g.step(10);
+  ZEN_CHECK_NEAR(g.state<Play>()->at.x, 160, 1e-6);
+}
+
+ZEN_TEST("a state goes over another and comes off again") {
+  Game g;
+  g.press(Key::Escape);
+  ZEN_CHECK_SAME(g.states(), 2);
+  ZEN_CHECK(g.sees("Paused") && g.sees("Hits: 0"));
+  g.press(Key::Escape); // the button's own key; the state under it must not see it
+  g.step(3);
+  ZEN_CHECK_SAME(g.states(), 1);
+  g.press(Key::Escape);
+  g.press(Key::Down);
+  g.press(Key::Enter);
+  ZEN_CHECK(g.over());
+}
+
+ZEN_TEST("replace hands back the new state to be told things") {
+  Game g;
+  g.press(Key::N);
+  ZEN_CHECK_SAME(g.states(), 1);
+  ZEN_CHECK(g.sees("Level 2"));
+}
+
+ZEN_TEST("new code finds everything that was kept") {
+  Game g;
+  g.click("Hit");
+  g.hold(Key::Down);
+  g.step(5);
+  g.state<Play>()->not_kept = 50;
+  const Kept before = g.kept();
+  g.reload();
+  g.step(0);
+  ZEN_CHECK(g.kept() == before);
+  ZEN_CHECK_SAME(g.state<Play>()->starts, 1);
+  ZEN_CHECK_SAME(g.state<Play>()->not_kept, 0);
+  const double y = g.state<Play>()->at.y;
+  g.step(); // and the key is still down
+  ZEN_CHECK(g.state<Play>()->at.y > y);
+}
+
+ZEN_TEST("a pause screen survives new code too") {
+  Game g;
+  g.press(Key::Escape);
+  g.reload();
+  g.step();
+  ZEN_CHECK_SAME(g.states(), 2);
+  ZEN_CHECK(g.sees("Paused") && g.sees("Level 1"));
+  g.click("Go on");
+  ZEN_CHECK_SAME(g.states(), 1);
+}
+
+ZEN_TEST("going back and playing the same again ends in the same place") {
+  Game g;
+  g.run(0.5);
+  const std::string then = g.snapshot();
+  const auto play = [&] {
+    g.hold(Key::D);
+    g.run(0.3);
+    g.click("Hit");
+    g.release(Key::D);
+    return g.snapshot();
+  };
+  const std::string once = play();
+  g.recall(then);
+  ZEN_CHECK(g.snapshot() == then);
+  ZEN_CHECK(play() == once);
+}
+
+ZEN_TEST("a game that throws stands still and says why, and can be taken back") {
+  Game g;
+  g.click("Hit");
+  const std::string then = g.snapshot();
+  g.click("Break");
+  ZEN_CHECK(g.trouble().find("it broke") != std::string::npos);
+  ZEN_CHECK(g.sees("it broke") && g.sees("The game stopped"));
+  g.run(1);
+  g.recall(then);
+  g.step();
+  ZEN_CHECK_SAME(g.trouble(), std::string());
+  ZEN_CHECK(g.sees("Hits: 1"));
+}
+
+ZEN_TEST("a save holds the game, and memory outlasts it") {
+  Game g;
+  g.click("Hit");
+  g.press(Key::F5);
+  g.click("Hit");
+  g.click("Hit");
+  g.press(Key::F9);
+  g.step();
+  ZEN_CHECK_SAME(g.state<Play>()->hits, 1);
+  g.run(3);
+  g.press(Key::N); // a new Play, which remembers the best of the old one
+  g.step();
+  ZEN_CHECK_SAME(g.state<Play>()->hits, 0);
+  ZEN_CHECK(g.state<Play>()->best >= 1);
+}
+
+ZEN_TEST("a component can take itself out when clicked") {
+  Game g;
+  g.click("Gone");
+  g.step();
+  ZEN_CHECK(!g.sees("Gone"));
+  ZEN_CHECK_SAME(g.trouble(), std::string());
+}
+
+ZEN_TEST("words are typed, chosen, cut and pasted") {
+  Game g;
+  Play& p = *g.state<Play>();
+  Component& box = *p.find("name");
+  g.click(box.box().center());
+  g.press(Key::End);
+  g.type(" Lovelace");
+  ZEN_CHECK_SAME(p.name, std::string("Ada Lovelace"));
+  ZEN_CHECK(g.state<Play>()->at == Vector2(100, 100));
+  g.hold(Key::LeftCtrl);
+  g.press(Key::Backspace);
+  g.release(Key::LeftCtrl);
+  ZEN_CHECK_SAME(p.name, std::string("Ada "));
+  g.hold(Key::LeftCtrl);
+  g.press(Key::A);
+  g.press(Key::X);
+  g.release(Key::LeftCtrl);
+  ZEN_CHECK_SAME(p.name, std::string());
+  ZEN_CHECK_SAME(g.clipboard(), std::string("Ada "));
+  g.hold(Key::D); // typing keeps the keys from the game
+  g.step(10);
+  ZEN_CHECK(p.at == Vector2(100, 100));
+}
+
+ZEN_TEST("a window's ways are said only once asked, again as they change, and hide is done once") {
+  Game g;
+  Play& p = *g.state<Play>();
+  g.step(3);
+  ZEN_CHECK_SAME(g.window_ways_said(), 0); // an ordinary window: nothing a screen from before would refuse
+  p.window_ways.on_top = true;
+  p.window_ways.hotkey = "Ctrl+Alt+M";
+  g.step(3);
+  ZEN_CHECK_SAME(g.window_ways_said(), 1);
+  ZEN_CHECK(g.window_ways().on_top);
+  ZEN_CHECK_SAME(g.window_ways().hotkey, std::string("Ctrl+Alt+M"));
+  p.window_ways.hide = true;
+  g.step(3);
+  ZEN_CHECK_SAME(g.window_ways_said(), 2);
+  ZEN_CHECK(g.window_ways().hide);
+  ZEN_CHECK(!p.window_ways.hide); // set back, so the next time it is asked it is said again
+  p.window_ways.hide = true;
+  g.step();
+  ZEN_CHECK_SAME(g.window_ways_said(), 3);
+}
+
+ZEN_TEST("a box ticks, a slider slides, a list opens and a view scrolls") {
+  Game g;
+  Play& p = *g.state<Play>();
+  g.click("Loud");
+  ZEN_CHECK(p.loud);
+  const Rectangle slider = p.find("speed")->box();
+  g.drag(slider.center(), {slider.right() + 50, slider.center().y});
+  ZEN_CHECK_SAME(p.speed, 10.0);
+  const Rectangle choice = p.find("choice")->box();
+  g.click(choice.center());
+  ZEN_CHECK(g.sees("Cruel"));
+  g.click(Vector2{choice.center().x, choice.bottom() + 4 + 4 + choice.height * 1.5});
+  ZEN_CHECK_SAME(p.choice, 1);
+  ZEN_CHECK(!g.sees("Cruel"));
+  ZEN_CHECK(g.sees("row 0") && !g.sees("row 15"));
+  g.move_mouse(p.find("list")->box().center());
+  g.turn_wheel(-100);
+  ZEN_CHECK(!g.sees("row 0\n") && g.sees("row 19"));
+  g.reload(); // where it was scrolled to is kept
+  g.step();
+  ZEN_CHECK(g.sees("row 19"));
+}
+
+ZEN_TEST("a game speaks with other weaves") {
+  Game g;
+  g.hears(Answer{12});
+  ZEN_CHECK_SAME(g.state<Play>()->heard, 12);
+  g.press(Key::Q);
+  ZEN_CHECK(!g.notes().empty() && g.notes().back() == "asked 4");
+}
+
+ZEN_TEST("a value is changed while the game runs") {
+  Game g;
+  g.change("at/x", 300);
+  ZEN_CHECK_SAME(g.state<Play>()->at.x, 300.0);
+  ZEN_CHECK_SAME(g.kept("at/x").as_number().value_or(0), 300.0);
+}
