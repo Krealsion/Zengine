@@ -2,8 +2,8 @@
 
 // What a game remembers, as a tree: named values, lists of them, and numbers, words and yes-or-no
 // at the leaves. A state is put into one for a save, for a rewind and for a reload of its code,
-// and taken out of it by name afterwards, so code that gained a member, lost one or put them in
-// another order still finds everything that kept its name.
+// and taken out of it by name afterwards, so code that has gained a member, lost one or put them
+// in another order still finds everything that kept its name.
 //
 // It has two spellings. `to_bytes` is small and quick, for the message that carries it. `to_text`
 // is JSON, for a save file a person can open and read.

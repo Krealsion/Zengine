@@ -21,7 +21,17 @@ zen_detail_copy_sdl(test-player)
 
 # The examples on the pages.
 include(../cmake/cut_examples.cmake)
-cut_examples("${CMAKE_CURRENT_SOURCE_DIR}/../README.md" readme)
-cut_examples("${CMAKE_CURRENT_SOURCE_DIR}/../docs/making-a-game.md" guide)
+cut_examples(../README.md readme)
+cut_examples(../docs/making-a-game.md making)
+cut_examples(../docs/screens.md screens)
+cut_examples(../docs/input.md input)
+cut_examples(../docs/keeping-state.md keeping)
+cut_examples(../docs/testing-a-game.md testing)
+cut_examples(../docs/reference/components.md components)
+cut_examples(../docs/reference/keeping.md kept)
 zen_add_test(test-docs test_docs.cpp)
 target_include_directories(test-docs PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+# What the pages point at.
+add_test(NAME check-pages
+  COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_pages.cmake")

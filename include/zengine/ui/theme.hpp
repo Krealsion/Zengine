@@ -1,7 +1,7 @@
 #pragma once
 
-// How components look when nobody has said otherwise. Every state has a `theme`; a state pushed
-// over another starts with that one's.
+// How components look when nobody has said otherwise. Every state has a `theme`; a state that
+// another puts in place starts with that one's.
 
 #include <zengine/types.hpp>
 
@@ -21,7 +21,9 @@ struct Theme {
   Color danger = Color::hex(0xe5484d);
   double text_size = 18;
   double rounded = 8;
-  std::string font; ///< from the game's assets; empty for the one Zengine carries
+  /// A .ttf from the game's assets, or "machine:" and one of the machine's own fonts; empty for the
+  /// one Zengine carries.
+  std::string font;
 
   static Theme dark() { return {}; }
   static Theme light() {

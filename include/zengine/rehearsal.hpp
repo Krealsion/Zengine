@@ -10,7 +10,10 @@
 //   }
 //
 // The game runs in its real stage, on a real Loom bus, with stand-ins where the window, the sound
-// and the shelf would be. Keys and clicks go in the way the player's do.
+// and the shelf would be. Keys and clicks go in the way the player's do. It begins with a seed of
+// 1, no saves, nothing remembered and no assets folder, in a window of the size its first state
+// asks for. Nothing closes it: exit() makes over() true, and leave() is called only for a state
+// that another takes the place of or that is popped.
 
 #include <zengine/stage.hpp>
 
@@ -59,21 +62,25 @@ public:
   // ---- time ----
   /// Let the game run this many seconds, at sixty updates each.
   void run(double seconds);
-  /// Let it run this many updates.
+  /// Let it run this many updates, sixty to a second.
   void step(int updates = 1);
 
   // ---- the player ----
+  // Each of these takes an update or more, so the game has seen it when the call returns.
   /// Press a key and let it go.
   void press(Key key);
   /// Put a key down, and leave it there until release.
   void hold(Key key);
   void release(Key key);
+  /// Words, as the keyboard makes them: for the text box that has the keyboard.
   void type(const std::string& words);
   void move_mouse(Vector2 to);
   void click(Vector2 at);
-  /// Click the component that says this. It is an error when none on the screen does.
+  /// Click the component of the top state whose words are these, or else the first whose words hold
+  /// them. When there is none, the test fails and lists what the screen says.
   void click(const std::string& words);
   void drag(Vector2 from, Vector2 to);
+  /// Turn the wheel where the mouse is, more than 0 for up.
   void turn_wheel(double notches);
 
   // ---- what there is to see ----
@@ -81,7 +88,9 @@ public:
   bool sees(const std::string& words) const;
   /// All the words on the screen, a line for each place there are some.
   std::string words() const;
+  /// Everything drawn in the last picture, in the order it is drawn.
   const std::vector<Mark>& marks() const { return _marks; }
+  /// What the game logged, and what the stage said of it, since it began.
   const std::vector<std::string>& notes() const { return _notes; }
   const std::vector<msg::PlaySound>& sounds() const { return _audience->sounds; }
   const std::string& clipboard() const { return _audience->clipboard; }
@@ -90,11 +99,14 @@ public:
   int window_ways_said() const { return _audience->ways_heard; }
   /// What the game said when it broke, or nothing.
   const std::string& trouble() const { return _core->trouble(); }
+  /// The game ended itself: exit() was called, or no state is left.
   bool over() const { return _audience->quit; }
+  /// How many states are on the stack.
   int states() const { return int(_core->depth()); }
 
   // ---- what the game keeps ----
-  /// The top state, when it is a T, or null.
+  /// The top state, when it is a T, or null. A reload, a load or a recall makes the states again,
+  /// so ask for it again afterwards.
   template <class T>
   T* state() const { return dynamic_cast<T*>(_core->top()); }
   /// A kept value of the top state, by its path: "ball/x". Nothing when there is none.
@@ -103,6 +115,7 @@ public:
   void change(const std::string& path, Kept value);
   /// The whole game, as bytes. Two games that kept the same are in the same place.
   std::string snapshot() const { return _core->snapshot(); }
+  /// Take the game back to a snapshot.
   void recall(const std::string& snapshot);
 
 protected:
@@ -184,6 +197,8 @@ int run_all(int argc, char** argv);
 
 #define ZEN_DETAIL_JOIN2(a, b) a##b
 #define ZEN_DETAIL_JOIN(a, b) ZEN_DETAIL_JOIN2(a, b)
+/// A test, with a name that says what it shows: `ZEN_TEST("the ball bounces") { ... }`. Build it
+/// with zen_add_test, which gives the program a main that runs every test in it.
 #define ZEN_TEST(name)                                                                             \
   static void ZEN_DETAIL_JOIN(zen_test_, __LINE__)();                                              \
   static const bool ZEN_DETAIL_JOIN(zen_test_added_, __LINE__) =                                   \
@@ -199,6 +214,7 @@ int run_all(int argc, char** argv);
       ::zen::testing::failed(__FILE__, __LINE__,                                                   \
                              std::format("{} is {}, not {}", #a, zen_a, zen_b));                   \
   }(a, b)
+/// Say so when these numbers are more than `within` apart.
 #define ZEN_CHECK_NEAR(a, b, within)                                                               \
   [&](double zen_a, double zen_b) {                                                                \
     if (!(std::abs(zen_a - zen_b) <= (within)))                                                    \

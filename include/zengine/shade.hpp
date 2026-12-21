@@ -1,14 +1,21 @@
 #pragma once
+
 // Backgrounds drawn a pixel at a time: patterns, and shaders written as small formulas. Both are
-// worked out here into pixels, with nothing of the screen's, and the player draws the pixels as a
-// picture over the box (painter.cpp). A shader runs on the processor, at a fraction of the box's
-// pixels, smoothed when drawn; it is not a program for the graphics card.
+// worked out into pixels without a window, and the window draws those pixels as a picture over the
+// box. A shader runs on the processor, at a fraction of the box's pixels and smoothed when drawn;
+// it is not a program for the graphics card.
 //
-// A shader is statements, one a line or split by `;`, each `name = formula`. What it sets of `r`,
-// `g`, `b` and `a` (0 to 1) is the pixel's colour; `a` is 1 unless set. In a formula: `x`, `y`
-// (0 to 1 across and down the box), `px`, `py` (pixels), `w`, `h` (the box's pixels), `t`
-// (seconds), `pi`; + - * / ^ and brackets; and sin cos tan abs floor fract sqrt exp log min max
-// mod pow atan2 mix clamp step smoothstep length noise.
+// A shader is statements, 64 at most, one a line or split by `;`, each `name = formula`. A
+// statement that begins with `#` is passed over. What it sets of `r`, `g`, `b` and `a` (0 to 1) is
+// the pixel's colour: `a` is 1 unless set and the others 0, and one of `r`, `g` and `b` has to be
+// set. A formula uses:
+//
+//   names set before it, and x, y (0 to 1 across and down the box), px, py (pixels), w, h (the
+//   box's size in pixels), t (seconds; in the window, since the program began) and pi
+//   + - * / ^ and brackets
+//   sin cos tan abs floor fract sqrt exp log, of one value
+//   min max mod pow atan2 step length noise, of two
+//   mix clamp smoothstep, of three
 //
 //     r = 0.5 + 0.5 * sin(x * 6 + t)
 //     g = 0.2
@@ -27,7 +34,7 @@ namespace zen {
 /// A pattern a background is filled with: lines, dots, checks and the like, in one colour, over
 /// whatever is under it.
 struct Pattern {
-  /// stripes, columns, diagonal, grid, checks, dots or waves.
+  /// stripes, columns, diagonal, grid, checks, dots or waves. Any other draws nothing.
   std::string kind = "stripes";
   Color color = colors::white;
   double size = 16;      ///< pixels from one line, dot or check to the next
@@ -47,7 +54,8 @@ std::vector<std::uint8_t> pattern_pixels(const Pattern& p, int width, int height
 /// A shader, compiled once and worked out for each pixel.
 class Shader {
 public:
-  /// Compiled from its words; null, and why in `problem`, when they cannot be read.
+  /// Compiled from its words; null, and why in `problem`, when they cannot be read. `problem` must
+  /// point at a string.
   static std::shared_ptr<const Shader> compile(std::string_view source, std::string* problem);
 
   /// Whether it changes with `t`, so that it must be worked out again as time goes.

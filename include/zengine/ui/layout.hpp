@@ -76,7 +76,7 @@ public:
   }
   /// The first and last at the ends, and the room left over shared between.
   template <class Self> Self& spread(this Self& self) { return grab(self)._spread = true, self; }
-  /// Dressed as the theme dresses a box of things: filled, bordered and padded.
+  /// Dressed as the theme dresses a box of things: filled, bordered, rounded and padded by 16.
   template <class Self> Self& panel(this Self& self) { return grab(self)._panel = true, self.padding(16); }
   /// The arrow keys choose among its buttons from the start, with no Tab needed first.
   template <class Self> Self& menu(this Self& self) { return grab(self)._menu = true, self; }

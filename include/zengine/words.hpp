@@ -10,7 +10,8 @@ namespace zen {
 
 /// 1234567 as "1,234,567".
 std::string with_commas(std::int64_t number);
-/// 1234567 as "1.23 million". Below a thousand it keeps one decimal when there is one to keep.
+/// 1234567 as "1.23 million", 12345 as "12,345", and 12.34 as "12.3". Rounded down, so that a
+/// counter does not say it reached a million before it has.
 std::string in_short(double number);
 /// 75 seconds as "1:15", 3675 as "1:01:15".
 std::string as_clock(double seconds);

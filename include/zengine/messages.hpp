@@ -43,8 +43,8 @@ struct Save {
   ZENGINE_SHAPE(Save, "zengine.Save", 1, ZEN_FIELDS(slot, kept));
 };
 
-/// To the game: what it needs to know of the outside. The first one starts it; another, after its
-/// code was replaced, only tells it again.
+/// To the game: what it needs to know of the outside. The first one starts it; another, sent when
+/// its code has been replaced, only tells it again.
 struct Begin {
   std::string assets; ///< the folder its files are in
   std::int64_t seed = 0;
@@ -91,15 +91,19 @@ struct WindowWish {
                 ZEN_FIELDS(title, width, height, scaled, resizable, pixelated));
 };
 
-/// To the screen: how a game's window stands among the others. Its own shape, apart from
-/// `WindowWish`, so a screen from before it refuses this alone and the window is as it was. A game
-/// says it through `GameState::window_ways`, and the stage sends it only once one of them is asked.
+/// To the screen: how a game's window stands among the others. A game says it through
+/// `GameState::window_ways`, and the stage sends it only once something in it is asked for, so a
+/// screen that does not accept this shape still shows every game that asks for nothing.
 struct WindowWays {
   bool on_top = false;    ///< above every other window, the game's own or not
-  bool frameless = false; ///< no frame or title: dragged by its top edge, sized by its lower right corner
-  std::string place;      ///< "", or top-right, top-left, bottom-right, bottom-left, middle: put there as it changes
-  std::string hotkey;     ///< like "Ctrl+Alt+M": pressed anywhere on the machine, it shows the window, or puts
-                          ///< it away when it is in front (Windows; elsewhere nothing yet)
+  /// No frame or title: dragged by its top edge, sized by its lower right corner.
+  bool frameless = false;
+  /// "", top-right, top-left, bottom-right, bottom-left or middle: put there as this changes.
+  std::string place;
+  /// Like "Ctrl+Alt+M": pressed anywhere on the machine, it shows the window, or puts it away when
+  /// it is in front. Ctrl, Alt, Shift or Win, with a letter, a digit, F1 to F24 or Space. It works
+  /// on Windows only, and one that another program holds is said on the standard error.
+  std::string hotkey;
   bool hide = false;      ///< put the window away now; its hotkey brings it back
   bool operator==(const WindowWays&) const = default;
   ZENGINE_SHAPE(WindowWays, "zengine.WindowWays", 1, ZEN_FIELDS(on_top, frameless, place, hotkey, hide));
@@ -147,7 +151,7 @@ struct Quit {
   ZENGINE_SHAPE(Quit, "zengine.Quit", 1);
 };
 
-/// To the game: it is about to be closed.
+/// To the game: the program is about to end.
 struct Closing {
   ZENGINE_SHAPE(Closing, "zengine.Closing", 1);
 };
@@ -200,8 +204,8 @@ struct AssetsChanged {
   ZENGINE_SHAPE(AssetsChanged, "zengine.AssetsChanged", 1);
 };
 
-/// All a game is, as it crosses into new code. One field, whatever the game keeps: the shape
-/// never changes, so code that keeps more, less or other things can still take it.
+/// All a game is, as it crosses into new code. It has one field, whatever the game keeps, so the
+/// shape stays the same and code that keeps more, less or other things can still take it.
 struct Held {
   loom::Bytes kept;
   ZENGINE_SHAPE(Held, "zengine.Held", 1, ZEN_FIELDS(kept));

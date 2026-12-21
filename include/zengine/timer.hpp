@@ -19,7 +19,8 @@ public:
   Timer() = default;
   explicit Timer(double seconds) : _length(seconds) {}
 
-  /// Count `dt` more. True in the one frame that reaches the end; then it stays done.
+  /// Count `dt` more. True in the one frame that reaches the end; then it stays done. A timer of no
+  /// length is done from the start, so this is never true of it.
   bool tick(double dt) {
     if (_paused || done()) return false;
     _passed += dt;

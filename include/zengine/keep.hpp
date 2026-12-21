@@ -10,11 +10,12 @@
 //
 // One line, and those members are saved by save_game, stepped back through by a rewind, carried
 // into new code when the game is rebuilt while it runs, and shown in the workbench, where they
-// can be changed. A member left out starts over from its initializer.
+// can be changed. A member left out is, each time, as the constructor leaves it.
 //
-// A struct of your own is kept the same way, with a ZEN_KEEP in it. Numbers, words, enums,
-// std::vector, std::array, std::optional, std::pair, std::map and Zengine's own types keep
-// themselves.
+// A struct of your own is kept the same way, with a ZEN_KEEP in it. These keep themselves: bool,
+// numbers, enums, std::string, std::vector, std::array, std::optional, std::pair, std::map and
+// std::unordered_map of what can be kept, and Vector2, Rectangle, Color, Timer, Random and Kept.
+// Anything else, a pointer among them, does not compile.
 
 #include <zengine/kept.hpp>
 #include <zengine/types.hpp>
@@ -52,7 +53,8 @@ public:
 
   template <class T>
   static Kept save(const T& value);
-  /// Take `value` from `from`. What does not fit it leaves it as it was.
+  /// Take `value` from `from`. What does not fit it, words for a number or a number too large for
+  /// its type, leaves it as it was.
   template <class T>
   static void load(const Kept& from, T& value);
 
@@ -257,7 +259,8 @@ void Keeper::load(const Kept& from, T& value) {
   ZEN_DETAIL_READ_D(ZEN_DETAIL_READ_D(ZEN_DETAIL_READ_D(ZEN_DETAIL_READ_D(__VA_ARGS__))))
 #define ZEN_DETAIL_READ_D(...) __VA_ARGS__
 
-/// Keep these members: through a save, a rewind, and a rebuild of the code while it runs.
+/// Keep these members, 256 at most: through a save, a rewind, and a rebuild of the code while it
+/// runs. Each is found again by its name.
 #define ZEN_KEEP(...)                                                                              \
   friend struct ::zen::detail::KeepAccess;                                                         \
   void zen_keep(::zen::Keeper& zen_keeper) {                                                       \
@@ -266,7 +269,9 @@ void Keeper::load(const Kept& from, T& value) {
   static_assert(true, "") /* swallow the trailing semicolon */
 
 /// Remember these members of a state between runs of the game: a best score, the settings. They
-/// are kept as ZEN_KEEP keeps them too, and need no mention there.
+/// are kept as ZEN_KEEP keeps them too, and need no mention there, except that loading a save
+/// leaves them as they were last noted. They are noted every 120 pictures, when a state is made or
+/// taken away, and when the game is closed; a state that is made has what its type last noted.
 #define ZEN_REMEMBER(...)                                                                          \
   friend struct ::zen::detail::KeepAccess;                                                         \
   void zen_remember(::zen::Keeper& zen_keeper) {                                                   \

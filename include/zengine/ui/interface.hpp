@@ -1,7 +1,8 @@
 #pragma once
 
 // What ties one state's components together: which the mouse is on, which has the keyboard, and
-// when each is laid out and drawn. A state owns one; a game has no need to touch it.
+// when each is laid out and drawn. Every state has one of its own, and a game does not call it: it
+// adds to the state's `root`. A component of your own reaches it through `ui()`.
 
 #include <zengine/ui/components.hpp>
 

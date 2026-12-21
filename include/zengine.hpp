@@ -1,6 +1,7 @@
 #pragma once
 
-// All of Zengine that a game needs.
+// Everything a game includes: its states, the screen's components, drawing, input, sound, time,
+// luck, and ZEN_GAME. A test of a game includes <zengine/rehearsal.hpp> as well.
 
 #include <zengine/game_state.hpp>
 #include <zengine/live.hpp>

@@ -22,8 +22,9 @@ struct Bitmap {
         pixels(std::size_t(width_) * std::size_t(height_) * 4) {}
 };
 
-/// The picture in a PNG file's bytes, or nothing when they are not one. Interlaced files are not
-/// read.
+/// The picture in a PNG file's bytes, or nothing when they are not one this can read. It reads
+/// every kind of PNG except the interlaced; one with sixteen bits to a channel comes out with
+/// eight.
 std::optional<Bitmap> read_png(std::string_view bytes);
 /// A PNG file's bytes.
 std::string write_png(const Bitmap& picture);

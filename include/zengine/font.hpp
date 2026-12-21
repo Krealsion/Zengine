@@ -2,7 +2,7 @@
 
 // A TrueType font, read by Zengine itself. The game measures words with it to lay a screen out,
 // and the window draws the same glyphs, so both agree about where every letter ends. It needs no
-// window, which is why a layout can be tested without one.
+// window, so a layout can be tested without one.
 //
 // A character the font has no glyph for is measured and drawn from the next font that has one:
 // those a game adds (`add_fallback`), then the machine's own symbol and emoji fonts (on Windows,

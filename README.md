@@ -1,8 +1,13 @@
 # Zengine
 
-A C++ engine for small games, made to be easy to build with. You write a game's state, its `update`
-and its `draw`, make the screen out of components, and it runs. Then you go on changing it while it
-runs.
+Zengine is a low-ceremony C++ engine for small games. You write a game's state, its `update` and its
+`draw`, make the screen out of components, and it runs. Then you go on changing it while it runs. It
+stands on [Loom](https://github.com/Krealsion/Loom), a bus on which pieces of code speak in messages
+and can be replaced while the program goes on.
+
+![Pong, the game that comes with Zengine, in the middle of a rally](docs/pictures/pong.png)
+
+This is a whole program:
 
 ```cpp
 #include <zengine.hpp>
@@ -31,127 +36,90 @@ public:
 ZEN_GAME(Game)
 ```
 
-That is a whole program.
+`ZEN_KEEP` names what matters in the game. From that one line come saves, going back in time, a
+panel where you can change each value by hand, and new code that takes over the running game.
 
 ## Play one
 
-You need Windows, Visual Studio's C++ tools, CMake 3.25 and Git. It was made with the 2026 tools; a
-late 2022 should do, and has not been tried. The first build fetches [Loom](#loom), which Zengine
-stands on; everything else is here.
+You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
+newer, and Git. From the top of a clone, in PowerShell:
 
 ```powershell
 .\play pong
 ```
 
-Its source is in [games](games). The first build takes a minute or two.
+The first build fetches Loom and takes a minute or two.
 
-**Now, with it running, change something in [games/pong.cpp](games/pong.cpp) and save.** The ball
-stays where it was. About three seconds later it is moving by the new code.
+**With it running, change something in [games/pong.cpp](games/pong.cpp) and save.** Make
+`radius = 9` into 30, say. About three seconds later the ball is larger, in the same rally. Press F1
+for the workbench, which shows everything the game keeps and lets you change it and go back in time
+([changing a running game](docs/changing-a-running-game.md)).
 
-| Key | |
-|---|---|
-| F1 | the workbench: everything the game keeps, as it changes. Drag a number to change it, or click it and type. |
-| F2 | pause, and play again (the workbench has to be open for this one and the next two) |
-| F3, F4 | one step back, one step on. The slider goes back as far as a minute. |
-| F11, F12 | fill the display; take a picture, kept beside the game's saves |
+`.\play` also runs the [examples](examples), each of them one small file about one thing:
+`settings`, a screen of components; `controls`, the keyboard and the mouse; `garden`, a game that
+saves and remembers; and `riddles`, a game that speaks with another piece of code.
 
-If the new code does not compile, the error appears over the game, which goes on with the code it
-had. If the game throws an exception, it stops and says what was thrown; mend it and save, and it
-goes on from there.
+## Start your own
 
-## Make one
-
-Copy the [starter](starter) folder anywhere, set the path to Zengine in its `CMakeLists.txt`, and
-build it:
+Copy the [starter](starter) folder anywhere and open the copy's `CMakeLists.txt`. In the line that
+begins `set(ZENGINE`, write where your clone of Zengine is. Then, in the copy:
 
 ```powershell
 cmake -S . -B build
 ```
 ```powershell
-cmake --build build --config Release --target my-game
+cmake --build build --config Release --parallel
 ```
 ```powershell
 .\build\Release\my-game.exe
 ```
 
-`zen_add_game(my-game game.cpp)` is all that CMake has to be told. It also makes `my-game-ship`, the
-game as you would hand it to someone: one program with no tools in it, in `build/ship/my-game`.
+[Making a game](docs/making-a-game.md) goes on from there.
 
-[docs/making-a-game.md](docs/making-a-game.md) goes through everything a game can use.
+## Where to read
 
-## ZEN_KEEP
+| You want to | Read |
+|---|---|
+| make a game, from the starter to a finished one | [Making a game](docs/making-a-game.md) |
+| make a menu, a settings screen or a panel | [Making a screen](docs/screens.md) |
+| read the keys and the mouse | [Taking input](docs/input.md) |
+| have saves and a best score, and lose nothing when the code changes | [Keeping state](docs/keeping-state.md) |
+| change a game while it runs, and go back in time | [Changing a running game](docs/changing-a-running-game.md) |
+| check a game without playing it | [Testing a game](docs/testing-a-game.md) |
+| know exactly what a call does | [Reference](docs/reference/README.md) |
 
-`ZEN_KEEP(ball, speed, bounces)` names what matters in a state. That one line is what makes these
-work, with nothing more to write:
+## How Loom comes in
 
-- new code takes over a running game, and a member you have just added starts at its default
-- the workbench shows every value and lets you change it
-- the game can be taken back in time, and goes the same way again
-- `save_game()` and `load_game()` keep all of it, every state on the stack, as JSON you can read
-- `--record` and `--replay` play a whole run again, and it ends in the same place
+A game is one weave, which is Loom's word for a piece of code on its bus. The window, the sound, the
+saves and the workbench are others, and none holds a pointer to another. You need to know none of
+this to make a game. It is there when you want a game that
+[speaks with other weaves](docs/making-a-game.md#speak-with-other-weaves).
 
-It takes numbers, text, enums, vectors, maps, optionals, and any struct with a `ZEN_KEEP` of its own.
+Loom is built from its source along with Zengine, and there are two ways to it.
 
-## Test one
-
-```cpp
-ZEN_TEST("the game bounces, and quits") {
-  Rehearsal<Game> game;
-  game.run(5);
-  ZEN_CHECK(game.state<Game>()->bounces > 0);
-  ZEN_CHECK(game.sees("Bounces: "));
-  game.click("Quit");
-  ZEN_CHECK(game.over());
-}
-```
-
-A `Rehearsal` plays a game without a window, as fast as it will go. `game.click("Quit")` clicks what
-says so, and `game.sees("Paused")` reads the screen. Any game can also be run and looked at without
-a window:
-
-```powershell
-.\play pong --picture rally.png --after 4 --do "0.3:click:Against the machine" --do 1.5:hold:W
-```
-
-## What it stands on
-
-[Loom](https://github.com/Krealsion/Loom) is a bus on which separate pieces of code, called weaves,
-speak in messages with checked shapes, and can be replaced while the program runs. A game here is one
-weave. The window, the sound, the saves and the workbench are others, and none holds a pointer to
-another. You need not know any of this to make a game, but it is there when you want it: an
-opponent, say, can be a weave in its own library, which shares one small header with the game and
-can be changed in the middle of a match
-([Other weaves](docs/making-a-game.md#other-weaves)).
-
-### Loom
-
-Loom is built from its source along with Zengine. There are two ways to it:
-
-- **Say nothing, and it is fetched.** CMake takes Loom from GitHub, at the one commit named in
-  [cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake), into the build folder. This is what
-  `.\play` and the starter do. It needs Git, and the network the first time.
+- **Say nothing, and it is fetched.** CMake takes Loom from GitHub into the build folder, at the one
+  commit named in [cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). This is what `.\play` and the
+  starter do. It needs the network the first time.
 - **Say where it is.** With a clone of Loom of your own, configure with
 
   ```powershell
   cmake -S . -B build -DZENGINE_LOOM_DIR=<folder>
   ```
 
-  and that folder is used as it stands, whichever commit it is at. Nothing is fetched.
+  and Loom is built from that folder as it stands, whichever commit it is at. Nothing is fetched.
 
 ## Good to know
 
-- It has been built and run on Windows with Visual C++ only. Little in it belongs to Windows, but
-  nobody has tried it elsewhere.
-- There is no gamepad support yet.
-- Sounds are `.wav`, pictures are `.png`, fonts are `.ttf`.
-- A thrown exception is caught. A crash, such as writing past the end of an array, still ends the
-  program.
-- What is not named in `ZEN_KEEP` goes back to how the constructor left it when the code changes or
-  the game goes back in time. That is right for what is only for show, and a surprise for anything
-  else.
+- Zengine is built and run on Windows with Visual C++. Its code asks little of Windows in
+  particular, and nobody has tried it elsewhere.
+- Input is the keyboard and the mouse.
+- Sounds are `.wav`, pictures are `.png` and fonts are `.ttf`.
+- When a game throws an exception it stops and says what was thrown, and goes on once the code is
+  mended. A crash, such as writing past the end of an array, ends the program.
 
 ## Licence
 
 Zengine is licensed under the AGPL-3.0 ([LICENSE](LICENSE)), as Loom is, and a game made with
 Zengine has both in it. Read that licence before you hand a game to anyone. What others made, in
-`third_party`, is under licences of its own: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[third_party](third_party), is under licences of its own:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

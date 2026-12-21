@@ -25,7 +25,7 @@ public:
     return z ^ (z >> 31);
   }
 
-  /// From 0 up to 1, never 1 itself.
+  /// From 0 up to 1, 0 included and 1 not.
   double unit() { return double(next() >> 11) * 0x1p-53; }
   /// Anywhere between the two.
   double between(double low, double high) { return low + (high - low) * unit(); }
@@ -38,12 +38,13 @@ public:
   bool chance(double of_one) { return unit() < of_one; }
   /// One long, pointing anywhere.
   Vector2 direction() { return Vector2::from_angle(between(0, 2 * pi)); }
+  /// A point anywhere in the box.
   Vector2 inside(const Rectangle& box) {
     const double x = between(box.left(), box.right());
     return {x, between(box.top(), box.bottom())};
   }
 
-  /// One of a vector's elements. It must have one.
+  /// One of a vector's elements. The vector must not be empty.
   template <class T>
   T& pick(std::vector<T>& from) { return from[std::size_t(next() % from.size())]; }
   template <class T>

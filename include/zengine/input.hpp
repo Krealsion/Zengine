@@ -7,8 +7,11 @@
 //   position += input.direction() * speed * dt;     // arrows or WASD, the same length diagonally
 //   if (input.clicked()) shoot(input.mouse());
 //
-// Buttons and text boxes look first. What they use does not reach `update`, so a click on a
-// button is never also a shot fired, and a letter typed is never also a move.
+// Components look first. What they use does not reach `update`, so a click on a button is never
+// also a shot fired, and a letter typed into a text box is never also a move.
+//
+// "This frame" below is one call of `update`. When several are made for one picture, the first sees
+// what the player did, and the rest only what is still held.
 
 #include <zengine/keep.hpp>
 #include <zengine/types.hpp>
@@ -69,11 +72,12 @@ public:
   bool held(Key key) const { return _keys[slot(key)].down; }
   bool pressed(Key key) const { return _keys[slot(key)].pressed; }
   bool released(Key key) const { return _keys[slot(key)].released; }
-  /// Seconds it has been down; when it was let go this frame, how long it had been.
+  /// Seconds it has been down. Once it is let go, how long it had been, until it goes down again:
+  /// ask `held` or `released` beside it.
   double held_for(Key key) const { return _keys[slot(key)].seconds; }
   /// Pressed now, and again and again while it stays down, as a keyboard repeats a letter.
   bool repeated(Key key) const { return _keys[slot(key)].pressed || _keys[slot(key)].again; }
-  /// Pressed for the second time within `seconds`.
+  /// Pressed within `seconds` of the last time it was let go.
   bool double_tapped(Key key, double seconds = 0.3) const {
     return _keys[slot(key)].pressed && _keys[slot(key)].since_last < seconds;
   }
@@ -81,7 +85,8 @@ public:
   bool tapped(Key key, double seconds = 0.25) const {
     return _keys[slot(key)].released && _keys[slot(key)].seconds <= seconds;
   }
-  /// Any key went down this frame. `which`, when given, says which.
+  /// Any key went down this frame. `which`, when given, is told which; of several, the one with the
+  /// lowest number.
   bool any_pressed(Key* which = nullptr) const;
 
   bool shift() const { return held(Key::LeftShift) || held(Key::RightShift); }
@@ -93,6 +98,7 @@ public:
   /// Where the arrow keys or WASD point, never longer than 1.
   Vector2 direction() const;
 
+  /// Where the mouse is, in the game's own pixels.
   Vector2 mouse() const { return _mouse; }
   /// How far the mouse moved this frame.
   Vector2 mouse_moved() const { return _moved; }
@@ -102,6 +108,7 @@ public:
   bool pressed(Mouse button) const { return _buttons[slot(button)].pressed; }
   bool released(Mouse button) const { return _buttons[slot(button)].released; }
   double held_for(Mouse button) const { return _buttons[slot(button)].seconds; }
+  /// The left button went down this frame, on nothing that covers the game there.
   bool clicked() const { return pressed(Mouse::Left); }
   bool double_clicked(double seconds = 0.35) const {
     return clicked() && _buttons[0].since_last < seconds;
@@ -109,11 +116,15 @@ public:
   /// How far the wheel turned this frame, up and left positive.
   Vector2 wheel() const { return _wheel; }
 
-  /// The words typed this frame, and the words pasted.
+  /// The words typed this frame, and the words pasted. The window hands over typed words only
+  /// while a component that takes words has the keyboard, and that component uses them up: `typed`
+  /// is for such a component's `on_keys`, and a state's `update` finds it empty. Words pasted with
+  /// Ctrl+V reach `update` when no such component has the keyboard.
   const std::string& typed() const { return _typed; }
   const std::string& pasted() const { return _pasted; }
 
-  /// Use something up, so that nothing after this sees it happen.
+  /// Use something up, so that nothing after this sees it happen. A key or button that is down
+  /// counts as up until it is pressed again.
   void take(Key key);
   void take(Mouse button);
   void take_mouse();

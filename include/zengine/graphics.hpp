@@ -124,7 +124,8 @@ public:
   void fill_shadow(const Rectangle& box, Color color, double soft, double rounded = 0);
   /// The box filled with a pattern (zengine/shade.hpp), over what is under it.
   void fill_pattern(const Rectangle& box, const Pattern& pattern, double rounded = 0);
-  /// The box filled by a shader's formulas (zengine/shade.hpp), worked out by the player.
+  /// The box filled by a shader's formulas (zengine/shade.hpp), which the window works out as it
+  /// draws. One that cannot be read is drawn as a pink box; Shader::compile says why.
   void fill_shader(const Rectangle& box, std::string_view source, double rounded = 0);
 
   // ---- outlined ----
@@ -146,11 +147,14 @@ public:
   /// How much room the text takes.
   Vector2 measure_text(std::string_view text, double size, double widest = 1e9) const;
 
-  /// A .png from the game's assets, stretched over `box`.
+  /// A .png from the game's assets, stretched over `box`. One that cannot be read is drawn as a
+  /// pink box.
   void draw_image(const std::string& name, const Rectangle& box, Color tint = colors::white);
-  /// Only part of it: `source` is in the picture's own pixels. A sheet of frames is drawn so.
+  /// Only part of it: `source` is in the picture's own pixels, and an empty one is all of it. A
+  /// sheet of frames is drawn so.
   void draw_image(const std::string& name, const Rectangle& source, const Rectangle& box,
                   Color tint = colors::white);
+  /// How big the picture is, in its own pixels.
   Vector2 image_size(const std::string& name) const;
 
   // ---- how things are drawn ----
@@ -170,8 +174,9 @@ public:
   };
 
   Scope moved(Vector2 by);
+  /// Larger or smaller, with `about` staying where it is.
   Scope scaled(double times, Vector2 about = {});
-  /// Clockwise, in radians.
+  /// Clockwise, in radians, around `about`.
   Scope turned(double radians, Vector2 about = {});
   /// Nothing outside the box is drawn.
   Scope clipped(const Rectangle& box);
@@ -181,7 +186,8 @@ public:
   Scope glowing();
   /// Above everything on a lower layer, whatever was drawn first. Things start on layer 0.
   Scope layer(int number);
-  /// Words in another font from the game's assets.
+  /// Words in another font: a .ttf from the game's assets, or one of the machine's own
+  /// ("machine:Consolas").
   Scope font(const std::string& name);
   /// Look at `center`, as a camera does: that point of the game comes out in the middle of the
   /// window, `zoom` times its size.

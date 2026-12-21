@@ -1,7 +1,7 @@
 #pragma once
 
-// Sound. `play("hit.wav")` plays a file from the game's assets; `play(Tone{...})` plays one made
-// from a few numbers, for when there is no file yet and the game wants to be felt anyway.
+// Sound. `play("hit.wav")` plays a .wav from the game's assets; `play(Tone{...})` plays one made
+// from a few numbers, so a game can be heard before it has any files.
 
 #include <string>
 

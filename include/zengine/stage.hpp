@@ -82,7 +82,8 @@ private:
   std::map<std::string, std::string> _saves; ///< the kept bytes of each, by slot
   Kept _memory{Kept::Map{}};                 ///< what states remember, by type
   std::string _memory_said;
-  msg::WindowWays _ways_sent; ///< as the screen was last told, `hide` set back; nothing sent while it is all as made
+  /// As the screen was last told, with `hide` set back; nothing is sent while all of it is as made.
+  msg::WindowWays _ways_sent;
   std::optional<std::string> _to_load;
   std::string _trouble;
   bool _being_made = true;
@@ -200,7 +201,7 @@ loom::WeaveId mount_stage(loom::Switchboard& bus, std::string role, S** stage = 
 } // namespace zen
 
 /// This is a game, and it begins with this state. It stands once, in one .cpp file, outside any
-/// namespace. A game that speaks with weaves of its own names what it hears and says:
+/// namespace. A game that speaks with other weaves names what it hears and says:
 /// `ZEN_GAME(Pong, zen::Hears<Reply>, zen::Says<Question>)`.
 #if defined(ZENGINE_AS_WEAVE)
 #define ZEN_GAME(...)                                                                              \

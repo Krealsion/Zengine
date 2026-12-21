@@ -66,39 +66,43 @@ struct KindOf {
 enum class Going { Push, Replace, GoTo };
 } // namespace detail
 
-/// The window a game would like. The first state says it, in a `static zen::Window window()`.
+/// The window a game would like. The state named in ZEN_GAME says it, in a
+/// `static zen::Window window()`; no other state is asked.
 struct Window {
   std::string title = "Zengine";
   int width = 960;
   int height = 600;
   /// The game always sees a window of that size, and is drawn larger or smaller to fit the real
-  /// one. Set it false and width() and height() are the real window's, changing as it does.
+  /// one. Set it false, and width() and height() are the real window's and change as it does.
   bool scaled = true;
   bool resizable = true;
-  /// Pictures keep their hard pixels when drawn large.
+  /// Pictures keep their hard pixels when drawn large, and a scaled game grows by whole times.
   bool pixelated = false;
 };
 
 class GameState {
 public:
-  /// Make the screen here: add components, set the theme. It runs whenever the state is made,
-  /// which is also when a save is loaded and when the code was changed while the game ran, so
-  /// what should happen once in a game belongs in start().
+  /// Make the screen here: add components to `root`. It runs whenever the state is made, which is
+  /// also when a save is loaded, when the game goes back in time, and when new code takes the game
+  /// over; what should happen once in a game belongs in start(). What ZEN_KEEP and ZEN_REMEMBER
+  /// name is put back after it has run.
   GameState();
   virtual ~GameState();
   GameState(const GameState&) = delete;
   GameState& operator=(const GameState&) = delete;
 
-  /// The player just got here.
+  /// The player just got here: once for each push, replace or go_to, and once for the first state.
   virtual void start() {}
   /// Move the game on by `dt` seconds.
   virtual void update(double dt) { (void)dt; }
   /// Draw it. The components are drawn over it afterwards.
   virtual void draw(Graphics& g) { (void)g; }
-  /// Another state was put over this one, or taken away again.
+  /// Another state was put over this one, or taken away from over it.
   virtual void covered() {}
   virtual void uncovered() {}
-  /// This state is being taken away for good, or the window was closed.
+  /// This state is being taken away, or the game is over: exit() was called or the window closed,
+  /// and then every state on the stack hears it, the top one first. A save made here still holds
+  /// this state.
   virtual void leave() {}
 
   /// Seconds this state has been played.
@@ -109,11 +113,13 @@ protected:
   double width() const;
   double height() const;
   Rectangle screen() const { return {0, 0, width(), height()}; }
-  /// How its components look.
+  /// How its components look. The game's first state may set its own in its constructor. A state
+  /// that another one puts in place is given that one's theme after its constructor has run, so to
+  /// look different it sets its theme in update().
   Theme theme;
   /// How its window stands among the others: above them, without a frame, in a corner, and shown
   /// or put away by a hotkey pressed anywhere. Change it as the game runs; `hide` is done once
-  /// and set back. While nothing here is asked, the window is an ordinary one.
+  /// and set back. While all of it is as it was made, the window is an ordinary one.
   msg::WindowWays window_ways;
 
 private:
@@ -157,30 +163,36 @@ protected:
   bool see_through = false;
   /// Set it and the state below also goes on being updated, without the player's input.
   bool runs_below = false;
-  /// Set it when nothing here moves by itself. Between the player's doings the game then does no
-  /// work at all.
+  /// Set it when nothing here moves by itself. Half a second after the player last did something,
+  /// the game then stops updating and drawing until the player does something more.
   bool rests = false;
 
   // ---- sound ----
+  /// Play a .wav from the game's assets.
   void play(const std::string& file, Playing how = {});
   void play(const Tone& tone);
+  /// Stop what plays on this channel, or every sound when no channel is named.
   void stop_sound(const std::string& channel = {});
 
   // ---- saves ----
-  /// Keep the whole game, every state on the stack, under a name.
+  /// Keep the whole game, every state on the stack, under a name. Any words make a name but the
+  /// empty one, which is the place of what ZEN_REMEMBER keeps.
   void save_game(const std::string& slot = "save");
-  /// Go back to it when this update is over. False when there is none.
+  /// Go back to it when this update is over: every state is made again and told what it was. False
+  /// when there is no such save.
   bool load_game(const std::string& slot = "save");
   bool has_save(const std::string& slot = "save") const;
   void delete_save(const std::string& slot = "save");
+  /// The names of the saves there are, in order.
   std::vector<std::string> saves() const;
 
 public:
   // ---- other weaves ----
   // Public, so that a helper the game makes (a client of another weave's, say) can speak and hear
   // for it; what it says and hears is still among the game's Says<...> and Hears<...>.
-  /// Say something to whoever holds a role on the bus, or to all who listen. The shape has to be
-  /// among the game's Says<...>: `ZEN_GAME(Pong, zen::Hears<Reply>, zen::Says<Question>)`.
+  /// Say something to whoever holds a role on the bus; tell_all says it to every weave that accepts
+  /// the shape. The shape has to be among the game's Says<...>:
+  /// `ZEN_GAME(Pong, zen::Hears<Reply>, zen::Says<Question>)`.
   template <class T>
   void tell(std::string role, T message) {
     send([role = std::move(role), message = std::move(message)](loom::Mail& m) {
@@ -191,7 +203,8 @@ public:
   void tell_all(T message) {
     send([message = std::move(message)](loom::Mail& m) { m.publish(message); });
   }
-  /// Do this when such a message arrives. Say so in the constructor.
+  /// Do this when such a message arrives, wherever on the stack this state is. Call it in the
+  /// constructor, and name the shape among the game's Hears<...>.
   template <class T>
   void hear(std::function<void(const T&)> what) {
     _hears.emplace_back(&typeid(T), [what = std::move(what)](const void* message) {

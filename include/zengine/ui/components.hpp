@@ -11,7 +11,7 @@
 
 namespace zen {
 
-/// Words. `Text("Score: {}", &score)` says what the score is now, whenever now is.
+/// Words. `Text("Score: {}", &score)` always says what the score is now.
 class Text : public Component {
 public:
   Text() = default;
@@ -32,11 +32,11 @@ public:
   Color color_now() const { return _color_now; }
   /// Where each line sits when the component is wider than its words.
   template <class Self> Self& text_align(this Self& self, Align a) { return me(self)._text_align = a, self; }
-  /// A .ttf from the game's assets.
+  /// A .ttf from the game's assets, or one of the machine's own fonts ("machine:Consolas").
   template <class Self> Self& font(this Self& self, std::string name) { return me(self)._font = std::move(name), self; }
-  /// Its words can be chosen with the mouse, Ctrl+A for all, and copied with Ctrl+C, once this
-  /// turns it on: off unless asked, so words take no click from what is under them. Inside
-  /// something that is clicked (a card with on_click) it stays off, and leaves the click to that.
+  /// Turned on, its words can be chosen with the mouse, or all of them with Ctrl+A, and copied with
+  /// Ctrl+C. It is off until asked, so that words take no click from what is under them, and inside
+  /// something that is clicked (a card with on_click) it stays off and leaves the click to that.
   template <class Self> Self& selectable(this Self& self, bool on) {
     return me(self)._selectable = on, self;
   }
@@ -88,6 +88,7 @@ private:
   std::string _font;
 };
 
+/// Words that do something when clicked: give it an `on_click`.
 class Button : public Component {
 public:
   Button() : Button(Words{}) {}
@@ -170,7 +171,8 @@ private:
   double _filled = 0;
 };
 
-/// A number chosen by dragging. It shows the number it was given and changes it when moved.
+/// A number chosen by dragging, or with the left and right arrows while it has the keyboard. It
+/// shows the number it was given and changes it when moved; a whole number moves by ones.
 class Slider : public Component {
 public:
   template <class N>
@@ -243,8 +245,9 @@ private:
   bool _colored = false, _upright = false;
 };
 
-/// A .png from the game's assets, as big as it is unless told otherwise. Given only a width or
-/// only a height, it keeps its shape.
+/// A .png from the game's assets, as big as it is unless told otherwise. Given only a width, its
+/// height follows and the picture keeps its shape; given only a height, it stays as wide as the
+/// picture is.
 class Image : public Component {
 public:
   explicit Image(Words file) : _file(std::move(file)) {}
@@ -310,9 +313,9 @@ private:
   std::function<void(Layout&, int)> _build;
 };
 
-/// A group of parts under a heading that folds them away, as a side panel's groups do in a 3D
-/// editor: press the heading (a triangle and its words) to show or hide what is in it. `open` is
-/// the owner's, so it is kept as the owner keeps it.
+/// A group of parts under a heading that folds them away: click the heading (a triangle and its
+/// words) to show or hide what is in it. `open` points at a member of the state, which keeps it or
+/// not as it likes.
 ///
 ///   auto& keeps = side.add<Fold>("What it keeps", &keeps_open).inside();
 ///   keeps.add<Text>(...);
@@ -326,7 +329,8 @@ private:
   Layout* _inside = nullptr;
 };
 
-/// One line of text a person can change. It shows the string it was given and writes to it.
+/// One line of text a person can change. It shows the string it was given and writes to it. While
+/// it has the keyboard it uses every key but Tab, and Escape lets go of it.
 class TextBox : public Component {
 public:
   explicit TextBox(std::string* text) : _text(text) { width(240).padding({10, 8}); }
@@ -336,7 +340,7 @@ public:
   template <class Self> Self& text_size(this Self& self, double size) { return me(self)._size = size, self; }
   /// No more than this many characters.
   template <class Self> Self& at_most(this Self& self, int characters) { return me(self)._most = characters, self; }
-  /// Only these characters may be typed.
+  /// Only these characters may be typed or pasted.
   template <class Self> Self& only(this Self& self, std::string characters) { return me(self)._only = std::move(characters), self; }
   template <class Self> Self& on_change(this Self& self, std::function<void()> what) { return me(self)._on_change = std::move(what), self; }
   template <class Self> Self& on_enter(this Self& self, std::function<void()> what) { return me(self)._on_enter = std::move(what), self; }

@@ -54,7 +54,7 @@ constexpr Size fit() { return {}; }
 /// All the room that is left, shared with others that fill: `fill(2)` takes twice what `fill()`
 /// does.
 constexpr Size fill(double share = 1) { return {Size::Kind::Fill, share}; }
-/// Part of the parent's room.
+/// Part of the parent's room, in hundredths: `percent(50)` is half of it.
 constexpr Size percent(double of_parent) { return {Size::Kind::Percent, of_parent}; }
 
 /// Room on each side.
@@ -86,8 +86,8 @@ enum class Spot {
 
 enum class Cursor : std::int64_t { Arrow, Hand, Words, Cross, Across, Down, Hidden };
 
-/// A band of the space a component's parent has for it (the parent's box inside its padding; the
-/// window's, for the root): from each `from` up to, not including, each `to`.
+/// A range of the space a component's parent has for it (the parent's box inside its padding; the
+/// window, for the root): from each `from` up to, and not including, each `to`.
 struct Range {
   double from_width = 0, to_width = std::numeric_limits<double>::infinity();
   double from_height = 0, to_height = std::numeric_limits<double>::infinity();
@@ -106,8 +106,8 @@ struct RangeLook {
   std::optional<Size> width, height;
   std::optional<double> min_width, max_width, min_height, max_height;
   std::optional<Sides> margin, padding;
-  /// Where it is: pinned to a spot of the parent's box, `offset` from it; or back in the parent's
-  /// row or column (`in_flow`); and where it sits across that row or column.
+  /// Where it is: pinned to a spot of the parent's box, `offset` from it; or in the parent's row or
+  /// column again (`in_flow`); and where it sits across that row or column.
   std::optional<Spot> pin;
   std::optional<Vector2> offset;
   bool in_flow = false;
@@ -156,7 +156,8 @@ public:
   template <class Self> Self& align_self(this Self& self, Align a) {
     return base(self)._align = a, base(self)._aligned = true, self;
   }
-  /// Moved from where it was laid out, without moving anything else. For movement.
+  /// Moved from where it was laid out, without moving anything else: for a component that shakes or
+  /// slides in.
   template <class Self> Self& nudge(this Self& self, Live<Vector2> by) {
     return base(self)._nudge = std::move(by), self;
   }
@@ -225,9 +226,9 @@ public:
       me->open_menu(items(at), at);
     }, self;
   }
-  /// What a right click on any part inside it offers as well, under that part's own menu, or as a
-  /// menu of its own where nothing it is in has one: what can be done with any part (a theme
-  /// editor's "Theme this part"). `items(part, at)` is asked then, with the part pressed.
+  /// What a right click on any part inside it offers as well: under that part's own menu, or as a
+  /// menu of its own where the part is in nothing that has one. `items(part, at)` is asked then,
+  /// with the part that was pressed.
   template <class Self>
   Self& offer_inside(this Self& self, std::function<std::vector<MenuItem>(Component& part, Vector2 at)> items) {
     return base(self)._offer_inside = std::move(items), self;
@@ -240,9 +241,12 @@ public:
   template <class Self> Self& hover_card(this Self& self, std::function<void(Layout& card)> build) {
     return base(self)._card = std::move(build), self;
   }
-  /// This key does what a click does.
+  /// This key does what a click does, while the component is shown and enabled and no component
+  /// with the keyboard uses the key first.
   template <class Self> Self& key(this Self& self, Key k) { return base(self)._key = k, self; }
-  /// Words that appear when the mouse rests on it.
+  /// Words that appear when the mouse rests on it. The mouse is on a component that covers what is
+  /// behind it (`covers`): a button, a slider or a box with a background does, and words, a bar or
+  /// a picture by themselves do not.
   template <class Self> Self& tooltip(this Self& self, Words words) {
     return base(self)._tooltip = std::make_unique<Words>(std::move(words)), self;
   }
@@ -259,8 +263,8 @@ public:
   }
   /// Which of its ranges hold now, as bits in the order they were given.
   std::uint64_t ranges_holding() const { return _holding; }
-  /// A look chosen for it, over its plain look and under its ranges: what a setup of its area
-  /// says of it. Nothing takes it away again.
+  /// Give it a look over its plain one and under its ranges. It stays until another is chosen;
+  /// `std::nullopt` takes it away.
   void choose_look(std::optional<RangeLook> look) {
     _chosen = look ? std::make_unique<RangeLook>(std::move(*look)) : nullptr;
     _rechoose = true;
@@ -296,10 +300,10 @@ public:
   Layout* parent() const { return _parent; }
   const std::string& name() const { return _name; }
 
-  /// What it says, for finding it by its words. Empty for what says nothing.
+  /// What it says, for a test that finds it by its words. Empty for what says nothing.
   virtual std::string words() const { return {}; }
-  /// What it is now, every part of a RangeLook given: its sizes, margin, place and, for a layout,
-  /// its arrangement. A component with more to its look adds its own.
+  /// How it is set now, with every part of a RangeLook given: its sizes, margin and place and, for
+  /// a layout, its arrangement.
   virtual RangeLook look_now() const;
 
 protected:
@@ -343,7 +347,7 @@ protected:
   const Theme& theme() const;
   const std::shared_ptr<const Font>& font(const std::string& name = {}) const;
   Interface* ui() const { return _interface; }
-  /// Becoming what a look says; see look_now().
+  /// Become what a look says, leaving what it does not give as it is.
   virtual void take_look(const RangeLook& look);
 
   /// box() without the padding.
@@ -400,7 +404,7 @@ private:
   std::unique_ptr<RangeLook> _plain; ///< what it is outside every range, kept when first needed
   std::uint64_t _holding = 0, _checks = 0;
   bool _looked = false, _rechoose = false, _look_hidden = false;
-  std::unique_ptr<RangeLook> _chosen; ///< a setup's look for it, under its ranges
+  std::unique_ptr<RangeLook> _chosen; ///< as choose_look was given it
   Vector2 _space{-1, -1};
   struct Change {
     Vector2 space;

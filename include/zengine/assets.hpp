@@ -1,7 +1,8 @@
 #pragma once
 
 // The files a game brings with it, found by name in its assets folder: "ship.png",
-// "fonts/Title.ttf". Each is read once and kept.
+// "fonts/Title.ttf". A game names them to Graphics, to an Image and to `play`, which look here; it
+// needs no Assets of its own.
 
 #include <zengine/font.hpp>
 
@@ -21,14 +22,16 @@ public:
 
   /// The file's bytes, or nothing when there is no such file.
   std::optional<std::string> read(const std::string& name) const;
-  /// The font with that name. A name that begins `machine:` is one of the machine's own fonts by
-  /// the name it calls itself, or a kind ("machine:monospace"; Font::on_machine). The empty name is
-  /// the font Zengine carries, and so, after a complaint, is one that cannot be read.
+  /// The font with that name, read once and kept. A name that begins `machine:` asks for one of
+  /// the machine's own fonts, by the name it calls itself or by a kind ("machine:monospace"), as
+  /// Font::on_machine finds it. The empty name gives the font Zengine carries. A font that cannot
+  /// be read gives that one too, and a complaint.
   std::shared_ptr<const Font> font(const std::string& name);
-  /// How big a .png is, in its own pixels; zero when it cannot be read.
+  /// How big a .png is, in its own pixels, read once and kept. Zero, and a complaint, when it
+  /// cannot be read.
   Vector2 image_size(const std::string& name);
 
-  /// Forget what was read, because files changed.
+  /// Forget the fonts and sizes kept, so that each is read again when it is next asked for.
   void forget();
   /// What could not be found or read since the last call, said once each.
   std::vector<std::string> complaints();
