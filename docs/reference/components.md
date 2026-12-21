@@ -54,8 +54,9 @@ The spots are `TopLeft`, `Top`, `TopRight`, `Left`, `Middle`, `Right`, `BottomLe
 | `name(n)` | a name for `Layout::find` |
 
 The mouse can be on a component that covers what is behind it: one that is clicked, one with a
-background, a pattern, a shader, a hover card or a context menu, and every one a player works. A
-tooltip shows on such a component only. Words, a bar or a picture get one from the box they are in.
+background, a pattern, a shader, a hover card or a context menu, and every one a player works.
+Words, a bar and a picture by themselves cover nothing. A tooltip shows on any of them, and takes no
+click from what is behind.
 
 A `MenuItem` is its `words`, what it does (`act`), `enabled`, and `line_before`, which draws a line
 above it.
@@ -126,8 +127,9 @@ end.
 `Slider` and `DropDown` also take two functions, to get and to set, for a value that is not a
 variable.
 
-An `Image` with neither size given is as large as the picture. Given a width, its height follows.
-Given only a height, it stays as wide as the picture, so give both, or the width.
+An `Image` with neither size given is as large as the picture. Given only a width or only a height
+in pixels, the other follows. It keeps the picture's shape, inside its box when that is another,
+unless it is given both sizes: then the picture is stretched over them.
 
 A `VirtualList` belongs in a `ScrollView`, and every row is `row_height` tall. A row is told its
 place in the list, as in a `Repeat`, so look the thing up by its place each time.

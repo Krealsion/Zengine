@@ -1,6 +1,10 @@
-#include <zengine/rehearsal.hpp>
+#include <zengine/bitmap.hpp>
 #include <zengine/graphics.hpp>
+#include <zengine/rehearsal.hpp>
 #include <zengine/ui/interface.hpp>
+
+#include <filesystem>
+#include <fstream>
 
 using namespace zen;
 
@@ -578,4 +582,149 @@ ZEN_TEST("what a part offers for all inside it comes under a part's own menu, al
   right_click({300, 250}); // nothing there covers: the root is asked, and does not take the mouse
   ZEN_CHECK_SAME(asked, std::string("(root)"));
   ZEN_CHECK(s.ui.open_menu_now() != nullptr);
+}
+
+ZEN_TEST("a list that gets shorter while it is open goes on with the rows that are left") {
+  Screen s;
+  Choices choices;
+  for (int i = 0; i < 30; ++i) choices.push_back(std::format("choice {}", i));
+  int chosen = 28;
+  auto& list = s.root.add<DropDown>(&choices, &chosen);
+  s.laid();
+  Hands h{s};
+  const auto drawn = [&] {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::string out;
+    for (const Mark& m : read_ink(g.take_ink())) out += m.text + "\n";
+    return out;
+  };
+  const Vector2 on = list.box().center();
+  h.frame({{Event::Kind::MouseMove, 0, on}, {Event::Kind::MouseDown, std::int64_t(Mouse::Left), on}});
+  h.frame({{Event::Kind::MouseUp, std::int64_t(Mouse::Left), on}});
+  ZEN_CHECK(drawn().find("choice 27\n") != std::string::npos);
+  choices.resize(10);
+  s.laid();
+  const std::string now = drawn();
+  ZEN_CHECK(now.find("choice 9\n") != std::string::npos && now.find("choice 1\n") == std::string::npos);
+  h.frame({{Event::Kind::KeyDown, std::int64_t(Key::Enter)}});
+  ZEN_CHECK_SAME(chosen, 9); // the last there is, in place of the one that went
+  choices.clear();
+  s.laid();
+  (void)drawn();
+}
+
+ZEN_TEST("a tooltip shows on words, a bar and a picture, and takes no click from what is under them") {
+  Screen s;
+  int clicked = 0;
+  auto& card = s.root.add<Layout>().on_click([&] { ++clicked; });
+  Component* all[] = {&card.add<Text>("words").tooltip("why words"),
+                      &card.add<Bar>(0.5).tooltip("why a bar"),
+                      &s.root.add<Image>("none.png").size(50, 50).tooltip("why a picture")};
+  auto& plain = s.root.add<Button>("no reason");
+  s.laid();
+  Input raw;
+  const auto rest_on = [&](const Component& c) {
+    did(s, raw, {at(Event::Kind::MouseMove, c.box().center())});
+    for (int i = 0; i < 40; ++i) did(s, raw, {});
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::string out;
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.text.starts_with("why")) out += m.text;
+    return out;
+  };
+  ZEN_CHECK_SAME(rest_on(*all[0]), std::string("why words"));
+  ZEN_CHECK_SAME(rest_on(*all[1]), std::string("why a bar"));
+  ZEN_CHECK_SAME(rest_on(*all[2]), std::string("why a picture"));
+  ZEN_CHECK_SAME(rest_on(plain), std::string());
+
+  Hands h{s};
+  const auto click = [&](Vector2 on) {
+    h.frame({{Event::Kind::MouseMove, 0, on}, {Event::Kind::MouseDown, std::int64_t(Mouse::Left), on}});
+    h.frame({{Event::Kind::MouseUp, std::int64_t(Mouse::Left), on}});
+  };
+  click(all[0]->box().center());
+  ZEN_CHECK_SAME(clicked, 1); // the card has it, as it does without the tooltip
+  Input before;
+  before.step(1.0 / 60, {{Event::Kind::MouseDown, std::int64_t(Mouse::Left), all[2]->box().center()}});
+  Input left = before;
+  s.ui.handle(before, left);
+  ZEN_CHECK(left.clicked()); // and the game has the click on a picture that lies over it
+}
+
+ZEN_TEST("a picture keeps its shape unless it is given both sizes") {
+  const std::filesystem::path folder =
+      std::filesystem::temp_directory_path() / std::format("zengine-test-{}", std::uintptr_t(&folder));
+  std::filesystem::create_directories(folder);
+  {
+    const std::string png = write_png(Bitmap(40, 20));
+    std::ofstream(folder / "wide.png", std::ios::binary).write(png.data(), std::streamsize(png.size()));
+  }
+  Screen s;
+  s.assets = Assets(folder);
+  const auto drawn = [&](const Component& c) {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.kind == Mark::Kind::Image && c.box().contains(m.box.center())) return m.box.size();
+    return Vector2{};
+  };
+  const auto put = [&](Size w, Size h) {
+    s.root.clear();
+    auto& image = s.root.add<Image>("wide.png").size(w, h);
+    s.laid();
+    return std::pair{image.box().size(), drawn(image)};
+  };
+  const auto as_told = [](double w, double h) { return std::pair{Vector2(w, h), Vector2(w, h)}; };
+  ZEN_CHECK(put(fit(), fit()) == as_told(40, 20));
+  ZEN_CHECK(put(100, fit()) == as_told(100, 50));
+  ZEN_CHECK(put(fit(), 100) == as_told(200, 100));
+  ZEN_CHECK(put(100, 100) == as_told(100, 100)); // both, so it is stretched
+  ZEN_CHECK(put(fit(), 250) == std::pair(Vector2(400, 250), Vector2(400, 200))); // no wider than there is room
+  ZEN_CHECK(put(fit(), fill()).second == Vector2(40, 20));
+  std::error_code ignored;
+  std::filesystem::remove_all(folder, ignored);
+}
+
+ZEN_TEST("a fold in a box that cannot be used stays as it is") {
+  Screen s;
+  bool open = false, usable = false;
+  auto& box = s.root.add<Layout>().width(200).enabled_when(&usable);
+  auto& fold = box.add<Fold>("Group", &open);
+  s.laid();
+  Hands h{s};
+  const Vector2 on = fold.child(0).box().center();
+  const auto click = [&] {
+    h.frame({{Event::Kind::MouseMove, 0, on}, {Event::Kind::MouseDown, std::int64_t(Mouse::Left), on}});
+    h.frame({{Event::Kind::MouseUp, std::int64_t(Mouse::Left), on}});
+  };
+  click();
+  ZEN_CHECK(!open);
+  usable = true;
+  s.laid();
+  click();
+  ZEN_CHECK(open);
+}
+
+ZEN_TEST("a text box whose on_change shortens its words goes on from their end") {
+  Screen s;
+  std::string words = "abcdef";
+  auto& box = s.root.add<TextBox>(&words).on_change([&] { words.resize(std::min<std::size_t>(words.size(), 1)); });
+  s.laid();
+  Hands h{s};
+  const auto down = [](Key k) { return Event{Event::Kind::KeyDown, std::int64_t(k)}; };
+  const auto typed = [](std::string t) { return Event{Event::Kind::Typed, 0, {}, std::move(t)}; };
+  box.focus();
+  h.frame({down(Key::End)});
+  h.frame({down(Key::Backspace), typed("z")}); // both in one frame
+  ZEN_CHECK_SAME(words, std::string("a"));
+  words = "abcdef";
+  h.frame({down(Key::LeftCtrl), down(Key::A)});
+  h.frame({down(Key::Delete), down(Key::X)}); // Ctrl is still down
+  h.frame({{Event::Kind::KeyUp, std::int64_t(Key::LeftCtrl)}});
+  words = "abcdef";
+  h.frame({down(Key::End)});
+  h.frame({down(Key::Backspace), down(Key::Delete), {Event::Kind::Pasted, 0, {}, "yy"}});
+  ZEN_CHECK_SAME(words, std::string("a"));
 }

@@ -44,8 +44,9 @@ public:
   void copy(std::string words) { _copied = std::move(words); }
   std::optional<std::string> take_copied() { return std::exchange(_copied, std::nullopt); }
 
-  /// What the component under the mouse is, following popups, clips and what covers what.
-  Component* at(Vector2 where) const;
+  /// What the component under the mouse is, following popups, clips and what covers what. With
+  /// `telling`, one that has a tooltip counts too, though it covers nothing.
+  Component* at(Vector2 where, bool telling = false) const;
   /// Click it, as if the mouse had.
   void click(Component& c);
 
@@ -66,7 +67,7 @@ public:
   void forget(Component* c);
 
 private:
-  Component* hit(Component& c, Vector2 where) const;
+  Component* hit(Component& c, Vector2 where, bool telling) const;
   void collect(Component& c, std::vector<Component*>& out) const;
   void move_focus(Vector2 toward);
   Component* with_key(const Input& raw, Component& c) const;
@@ -86,11 +87,12 @@ private:
   Vector2 _size;
   std::vector<std::unique_ptr<Component>> _buried;
   Component* _hovered = nullptr;
+  Component* _telling = nullptr; ///< whose tooltip the mouse is resting on
   Component* _held = nullptr;
   Component* _focused = nullptr;
   bool _by_keys = false, _started = false;
   Vector2 _mouse;
-  double _rested = 0;
+  double _rested = 0, _told_for = 0; ///< seconds the mouse has been on _hovered, and on _telling
   double _clock = 0, _first_click_at = -1; ///< seconds laid out; when a double click's first came
   const Component* _first_click = nullptr;  ///< compared, never followed
   Cursor _cursor = Cursor::Arrow;

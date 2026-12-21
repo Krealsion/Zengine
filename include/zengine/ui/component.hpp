@@ -244,9 +244,8 @@ public:
   /// This key does what a click does, while the component is shown and enabled and no component
   /// with the keyboard uses the key first.
   template <class Self> Self& key(this Self& self, Key k) { return base(self)._key = k, self; }
-  /// Words that appear when the mouse rests on it. The mouse is on a component that covers what is
-  /// behind it (`covers`): a button, a slider or a box with a background does, and words, a bar or
-  /// a picture by themselves do not.
+  /// Words that appear when the mouse rests on it. Any component can have them, also one that
+  /// covers nothing, such as words or a picture: a click there still goes to what is behind it.
   template <class Self> Self& tooltip(this Self& self, Words words) {
     return base(self)._tooltip = std::make_unique<Words>(std::move(words)), self;
   }

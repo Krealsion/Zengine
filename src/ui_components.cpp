@@ -248,7 +248,11 @@ void Image::refresh() {
 
 double Image::fit_width(double widest) {
   const Vector2 own = ui() && ui()->assets() ? ui()->assets()->image_size(_now) : Vector2{};
-  return std::min(own.x, widest);
+  const RangeLook told = look_now();
+  if (told.height->kind != Size::Kind::Pixels || own.y <= 0) return std::min(own.x, widest);
+  // As wide as its shape makes it at the height it was given.
+  const double tall = std::max(*told.min_height, std::min(told.height->amount, *told.max_height)) - told.padding->down();
+  return std::min(own.x * std::max(0.0, tall) / own.y, widest);
 }
 
 double Image::fit_height(double width) {
@@ -257,7 +261,17 @@ double Image::fit_height(double width) {
 }
 
 void Image::draw(Graphics& g) {
-  if (!_now.empty()) g.draw_image(_now, inside(), _tint_now);
+  if (_now.empty()) return;
+  Rectangle in = inside();
+  const RangeLook told = look_now();
+  const Vector2 own = g.image_size(_now);
+  // Stretched only when both its sizes were given. A pixel off is only its box's whole pixels.
+  if ((told.width->kind == Size::Kind::Fit || told.height->kind == Size::Kind::Fit) && own.x > 0 && own.y > 0) {
+    const double times = std::min(in.width / own.x, in.height / own.y);
+    const Vector2 size = own * times;
+    if (in.width - size.x >= 2 || in.height - size.y >= 2) in = Rectangle::around(in.center(), size);
+  }
+  g.draw_image(_now, in, _tint_now);
 }
 
 // ---- text box ----
@@ -324,14 +338,22 @@ void TextBox::type(std::string_view words) {
   erase_chosen();
   _text->insert(_caret, fits);
   move(_caret + fits.size(), false);
+  changed();
+}
+
+void TextBox::changed() {
   if (_on_change) _on_change();
+  stay_inside(); // it may have made the words shorter
+}
+
+void TextBox::stay_inside() {
+  _caret = std::min(_caret, _text->size());
+  _anchor = std::min(_anchor, _text->size());
 }
 
 void TextBox::update(double dt) {
   _blink += dt;
-  // The string is the game's to change, so the caret may find itself past the end of it.
-  _caret = std::min(_caret, _text->size());
-  _anchor = std::min(_anchor, _text->size());
+  stay_inside(); // the string is the game's to change
   const double room = inside().width, at = font()->width(std::string_view(*_text).substr(0, _caret), size_now());
   const double all = font()->width(*_text, size_now());
   if (!focused()) _scrolled = 0;
@@ -357,8 +379,7 @@ void TextBox::on_drag(Vector2 at) {
 
 bool TextBox::on_keys(const Input& input) {
   const bool shift = input.shift(), ctrl = input.ctrl() && !input.alt();
-  _caret = std::min(_caret, _text->size());
-  _anchor = std::min(_anchor, _text->size());
+  stay_inside();
   const auto [from, to] = std::minmax(_caret, _anchor);
   const bool chosen = from != to;
 
@@ -386,16 +407,17 @@ bool TextBox::on_keys(const Input& input) {
     }
     if (_anchor != _caret) {
       erase_chosen();
-      if (_on_change) _on_change();
+      changed();
     }
   }
   if (ctrl) {
     if (input.pressed(Key::A)) select_all();
-    if (chosen && (input.pressed(Key::C) || input.pressed(Key::X))) {
-      ui()->copy(_text->substr(from, to - from));
+    if (chosen && _caret != _anchor && (input.pressed(Key::C) || input.pressed(Key::X))) {
+      const auto [first, last] = std::minmax(_caret, _anchor);
+      ui()->copy(_text->substr(first, last - first));
       if (input.pressed(Key::X)) {
         erase_chosen();
-        if (_on_change) _on_change();
+        changed();
       }
     }
   }
@@ -436,6 +458,9 @@ void DropDown::refresh() {
   Component::refresh();
   if (shown()) _now = _choices.get();
   if (!focused()) _open = false;
+  // The list is the game's to change, also while it is open.
+  _over = std::min(_over, int(_now.size()) - 1);
+  _first = std::clamp(_first, 0, std::max(0, int(_now.size()) - shown_rows()));
 }
 
 std::string DropDown::words() const {
@@ -572,7 +597,10 @@ public:
 protected:
   bool covers() const override { return true; }
   Cursor cursor(Vector2) const override { return Cursor::Hand; }
-  void refresh() override { _now = _title.get(); }
+  void refresh() override {
+    Component::refresh();
+    if (shown()) _now = _title.get();
+  }
   void on_clicked() override { *_open = !*_open; }
   void draw(Graphics& g) override {
     const Theme& t = theme();

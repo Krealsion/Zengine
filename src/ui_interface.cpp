@@ -26,6 +26,7 @@ void Interface::forget(Component* c) {
   if (_held == c) _held = nullptr;
   if (_focused == c) _focused = nullptr;
   if (_first_click == c) _first_click = nullptr;
+  if (_telling == c) _telling = nullptr;
 }
 
 void Interface::focus(Component* c, bool by_keys) {
@@ -39,23 +40,23 @@ void Interface::focus(Component* c, bool by_keys) {
 
 bool Interface::wants_words() const { return _focused && _focused->takes_words(); }
 
-Component* Interface::hit(Component& c, Vector2 where) const {
+Component* Interface::hit(Component& c, Vector2 where, bool telling) const {
   if (!c._shown) return nullptr;
   auto* layout = dynamic_cast<Layout*>(&c);
   if (layout && (!layout->clips() || c._box.contains(where))) {
     // The last drawn is on top, so it is asked first.
     for (std::size_t i = layout->_children.size(); i-- > 0;) {
-      if (Component* found = hit(*layout->_children[i], where)) return found;
+      if (Component* found = hit(*layout->_children[i], where, telling)) return found;
     }
   }
-  return c._box.contains(where) && c.covers() ? &c : nullptr;
+  return c._box.contains(where) && (c.covers() || (telling && c._tooltip)) ? &c : nullptr;
 }
 
-Component* Interface::at(Vector2 where) const {
+Component* Interface::at(Vector2 where, bool telling) const {
   if (_open_menu)
-    if (Component* in_menu = hit(*_open_menu, where)) return in_menu;
+    if (Component* in_menu = hit(*_open_menu, where, telling)) return in_menu;
   if (_focused && _focused->popup().contains(where)) return _focused;
-  return hit(const_cast<Layout&>(_root), where);
+  return hit(const_cast<Layout&>(_root), where, telling);
 }
 
 void Component::open_menu(std::vector<MenuItem> items, Vector2 at) {
@@ -171,6 +172,10 @@ void Interface::handle(const Input& raw, Input& left) {
   _mouse = raw.mouse();
 
   if (_focused && (!_focused->_shown || !_focused->_enabled)) _focused = nullptr;
+
+  Component* telling = raw.mouse_over() ? at(_mouse, true) : nullptr;
+  while (telling && !telling->_tooltip) telling = telling->_parent;
+  if (telling != _telling) _telling = telling, _told_for = 0;
 
   // ---- an open menu: Escape or a press outside it closes it ----
   if (_open_menu) {
@@ -363,6 +368,7 @@ void Interface::lay_out(Vector2 size, double dt) {
     if (!_focused) menu(menu, _root);
   }
   _rested = _hovered && !_held ? _rested + dt : 0;
+  _told_for = _telling && !_held ? _told_for + dt : 0;
   _clock += dt;
 }
 
@@ -377,17 +383,15 @@ void Interface::draw(Graphics& g) {
   if (_open_menu || _card) _over.draw_all(g);
   if (_open_menu || _card) return; // no words over a menu or a card
 
-  const Component* told = _hovered;
-  while (told && !told->_tooltip) told = told->_parent;
-  if (!told || _rested < 0.45) return;
-  const std::string words = told->_tooltip->get();
+  if (!_telling || _told_for < 0.45) return;
+  const std::string words = _telling->_tooltip->get();
   if (words.empty()) return;
   const double size = std::round(_theme->text_size * 0.85);
   const Vector2 room = g.measure_text(words, size, 320);
   Rectangle box{_mouse.x + 14, _mouse.y + 20, std::ceil(room.x) + 20, std::ceil(room.y) + 12};
   if (box.right() > _size.x - 4) box.x = std::max(4.0, _size.x - 4 - box.width);
   if (box.bottom() > _size.y - 4) box.y = _mouse.y - box.height - 8;
-  const auto appear = g.faded((_rested - 0.45) * 8);
+  const auto appear = g.faded((_told_for - 0.45) * 8);
   g.fill_shadow(box.moved({0, 3}), colors::black.faded(0.35), 12, 6);
   g.fill_rectangle(box, _theme->raised, 6);
   g.draw_rectangle(box, _theme->line, 1, 6);

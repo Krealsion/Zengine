@@ -161,8 +161,8 @@ A component uses up what it is given: a click on a button is not also a click on
 
 ## Say more when the mouse asks
 
-- `tooltip("Costs 20 gold")` shows words when the mouse rests on a component. It works on what the
-  mouse can be on: a button, a slider, or anything with a background or a click of its own.
+- `tooltip("Costs 20 gold")` shows words when the mouse rests on a component, whichever it is. A
+  picture or a line of text with a tooltip still lets a click through to what is behind it.
 - `hover_card([](Layout& card) { ... })` shows a small panel there instead, built of components.
 - `context_menu([](Vector2 at) { return std::vector<MenuItem>{{"Sell", sell}}; })` opens a menu on
   the right mouse button. It closes on a choice, a press outside it, or Escape.

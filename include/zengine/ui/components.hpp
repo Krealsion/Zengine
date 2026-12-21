@@ -245,9 +245,9 @@ private:
   bool _colored = false, _upright = false;
 };
 
-/// A .png from the game's assets, as big as it is unless told otherwise. Given only a width, its
-/// height follows and the picture keeps its shape; given only a height, it stays as wide as the
-/// picture is.
+/// A .png from the game's assets, as big as it is unless told otherwise. Given only a width or only
+/// a height, the other follows and the picture keeps its shape; given both, it is stretched over
+/// them.
 class Image : public Component {
 public:
   explicit Image(Words file) : _file(std::move(file)) {}
@@ -369,6 +369,9 @@ private:
   std::size_t character_at(Vector2 at) const;
   void type(std::string_view words);
   void erase_chosen();
+  void changed();
+  /// Keep the caret and the anchor within the words.
+  void stay_inside();
   void move(std::size_t to, bool choosing);
   std::size_t word_before(std::size_t at) const;
   std::size_t word_after(std::size_t at) const;
