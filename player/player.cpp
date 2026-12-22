@@ -256,13 +256,14 @@ void Player::look_for_new_code() {
 }
 
 void Player::say(const std::string& words, bool trouble) {
-  _status = words;
+  _status = detail::whole_text(words); // the workbench is told it
   _status_bad = trouble;
   _status_until = now_ms() + (trouble ? 8000 : 1600);
   write_down({words, trouble});
 }
 
 void Player::write_down(msg::Note note) {
+  note.words = detail::whole_text(note.words); // and it may quote a file, or a compiler
   std::FILE* to = note.trouble ? stderr : stdout;
   std::fprintf(to, "%s\n", note.words.c_str());
   std::fflush(to);
@@ -494,6 +495,8 @@ int Player::run() {
   _seed = _options.seed;
   if (_seed == 0) SDL_GetCurrentTime(&_seed);
   begin();
+  if (!_screen->wished())
+    throw std::runtime_error("The game did not begin: it was told to, and asked for no window to be shown in.");
   if (_options.workbench) open_workbench(true);
   if (!_options.headless) _dt = 1 / std::clamp(std::round(_screen->refresh_rate()), 50.0, 240.0);
 

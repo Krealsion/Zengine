@@ -75,6 +75,8 @@ public:
   /// How long the last frame took to turn into triangles and hand over.
   double paint_ms() const { return _paint_ms; }
   bool changed() const { return _changed; }
+  /// Whether the game has asked for its window. Until then there is nothing to paint with.
+  bool wished() const { return _wished; }
   Painter& painter() { return *_painter; }
   const std::string& driver() const { return _driver; }
 

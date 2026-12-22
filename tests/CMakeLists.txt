@@ -5,7 +5,7 @@ zen_add_test(test-shade test_shade.cpp)
 zen_add_test(test-stage test_stage.cpp)
 zen_add_test(test-messages test_messages.cpp)
 target_compile_definitions(test-messages PRIVATE
-  "MESSAGES=\"${CMAKE_CURRENT_SOURCE_DIR}/../include/zengine/messages.hpp\"")
+  "ZENGINE_SOURCE=\"${CMAKE_CURRENT_SOURCE_DIR}/..\"")
 
 # The player, with a game whose code is replaced twice while it runs.
 foreach(version 1 2 3)

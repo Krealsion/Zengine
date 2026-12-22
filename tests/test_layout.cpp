@@ -614,6 +614,48 @@ ZEN_TEST("a list that gets shorter while it is open goes on with the rows that a
   (void)drawn();
 }
 
+ZEN_TEST("what is hidden under a resting mouse is asked for no more words, and its card goes") {
+  Screen s;
+  // Each part is about an item. Once that is gone, nothing may ask about it.
+  bool there = true, whole = true;
+  int asked_of_nothing = 0;
+  const auto about = [&] { return asked_of_nothing += !there, std::string("ten paces"); };
+  auto& bag = s.root.add<Layout>().shown_when([&] { return whole; });
+  auto& rope = bag.add<Text>("rope").shown_when([&] { return there; }).tooltip(about);
+  auto& lamp = s.root.add<Space>().size(100, 40).shown_when([&] { return there; }).hover_card([&](Layout& card) {
+    card.add<Text>(about);
+  });
+  s.laid();
+  Input raw;
+  const auto words = [&] {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::string out;
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.text == "ten paces") out += m.text;
+    return out;
+  };
+  const auto rest_on = [&](const Component& c) {
+    did(s, raw, {at(Event::Kind::MouseMove, c.box().center())});
+    for (int i = 0; i < 40; ++i) did(s, raw, {});
+    return words();
+  };
+  for (const Component* c : {static_cast<const Component*>(&rope), static_cast<const Component*>(&lamp)}) {
+    ZEN_CHECK_SAME(rest_on(*c), std::string("ten paces"));
+    there = false;
+    did(s, raw, {});
+    ZEN_CHECK_SAME(words(), std::string());
+    there = true;
+    did(s, raw, {at(Event::Kind::MouseMove, {390, 290})});
+  }
+  // Hidden with all that is around it, it is as gone.
+  ZEN_CHECK_SAME(rest_on(rope), std::string("ten paces"));
+  whole = false, there = false;
+  did(s, raw, {});
+  ZEN_CHECK_SAME(words(), std::string());
+  ZEN_CHECK_SAME(asked_of_nothing, 0);
+}
+
 ZEN_TEST("a tooltip shows on words, a bar and a picture, and takes no click from what is under them") {
   Screen s;
   int clicked = 0;

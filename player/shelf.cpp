@@ -1,6 +1,7 @@
 #include "shelf.hpp"
 
 #include <zengine/assets.hpp>
+#include <zengine/words.hpp>
 #include <zengine/kept.hpp>
 
 #include <format>
@@ -36,7 +37,7 @@ std::string unspelled(const std::string& name) {
       out += name[i];
     }
   }
-  return out;
+  return detail::whole_text(out); // a file somebody else put there may say anything
 }
 
 /// The bytes of what is kept in a file, or none when it is not whole.

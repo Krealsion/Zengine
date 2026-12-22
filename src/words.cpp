@@ -68,6 +68,22 @@ std::size_t character_after(std::string_view text, std::size_t at) {
   return at;
 }
 
+std::string detail::whole_text(std::string_view words) {
+  std::string out;
+  out.reserve(words.size());
+  for (std::size_t at = 0; at < words.size();) {
+    const std::size_t from = at;
+    const char32_t c = next_character(words, at);
+    const std::size_t bytes = at - from;
+    // Read, and yet no text: a short letter said the long way, half of a pair, or past the last.
+    const bool wrong = (bytes == 3 && c < 0x800) || (bytes == 4 && (c < 0x10000 || c > 0x10FFFF)) ||
+                       (c >= 0xD800 && c < 0xE000) || (bytes == 1 && c > 0x7F);
+    if (wrong) at = from + 1, out += "\xef\xbf\xbd";
+    else out += words.substr(from, bytes);
+  }
+  return out;
+}
+
 std::string_view detail::tidy_type_name(std::string_view signature) {
 #if defined(_MSC_VER)
   // "... type_name<class Pong>(void)"

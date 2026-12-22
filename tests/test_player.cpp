@@ -81,6 +81,23 @@ public:
   }
 };
 class Quiet : public GameState {};
+/// Says, wherever it can say anything, words that are no text: a letter of an old code page.
+class Mumbles : public GameState {
+public:
+  static Window window() { return {.title = "Caf\xe9", .width = 200, .height = 100}; }
+  void start() override {
+    log("caf\xe9");
+    save_game("caf\xe9");
+    if (has_save("caf\xe9")) log("it was kept");
+    play("caf\xe9.wav");
+    throw std::runtime_error("no caf\xe9 left");
+  }
+};
+/// A game that is told to begin, and shows nothing.
+struct Mute : loom::WeaveBase<Mute, msg::Held, loom::Accept<msg::Begin, msg::Step>> {
+  void on(const msg::Begin&, loom::Mail&) {}
+  void on(const msg::Step&, loom::Mail&) {}
+};
 class Lacks : public GameState {
 public:
   Lacks() { root.add<Image>("also none.png"); }
@@ -174,6 +191,50 @@ ZEN_TEST("new code built with another Zengine is refused in words, and the game 
   ZEN_CHECK_SAME(times_said(player, {"new code", "built with another Zengine"}), 1);
   ZEN_CHECK_SAME(step_of(player, 1), 1); // its first, before the refused one came
   ZEN_CHECK(step_of(player, 2) > 1);
+}
+
+ZEN_TEST("a game begins whatever its saves folder holds, and what it is given to remember") {
+  for (const char* name : {"100%best.save.json", "%ff%fe.save.json", "%.save.json", "%zz.save.json"}) {
+    const Folder folder;
+    Player::Options o = built_in<Remembers>(folder);
+    o.saves = folder.path / "saves", o.after = 0.05;
+    fs::create_directories(o.saves);
+    std::ofstream(o.saves / name) << "{}";
+    std::ofstream(o.saves / "remembered.json") << "[]";
+    Player player(std::move(o));
+    ZEN_CHECK_SAME(player.run(), 0);
+    ZEN_CHECK(player.now().at("states/0") != nullptr);
+  }
+}
+
+ZEN_TEST("words that are no text are said with a mark for what cannot be read, and stop nothing") {
+  const Folder folder;
+  Player::Options o = built_in<Mumbles>(folder);
+  o.saves = folder.path / "saves", o.after = 0.05;
+  Player player(std::move(o));
+  player.run();
+  ZEN_CHECK_SAME(times_said(player, {"caf\xef\xbf\xbd"}) >= 2, true); // the note, and the trouble
+  ZEN_CHECK_SAME(times_said(player, {"it was kept"}), 1);
+  ZEN_CHECK(!Shelf(folder.path / "saves").all().empty());
+}
+
+ZEN_TEST("a game that shows nothing when it is told to begin ends the program in words") {
+  const Folder folder;
+  Player::Options o = options(folder, {});
+  o.weaves.clear(), o.after = 0.05;
+  o.built_in = [](loom::Switchboard& bus) {
+    auto mute = std::make_unique<Mute>();
+    Mute* raw = mute.get();
+    return bus.register_weave(std::move(mute), loom::emit_default_grant(*raw), std::string(role::game));
+  };
+  std::string said;
+  try {
+    Player player(std::move(o));
+    player.run();
+  } catch (const std::exception& e) {
+    said = e.what();
+  }
+  ZEN_CHECK(said.find("did not begin") != std::string::npos);
 }
 
 ZEN_TEST("a file in the saves folder is no trouble, whatever letters are in its name") {
@@ -365,6 +426,12 @@ ZEN_TEST("a game that is handed out has the licences of all that is in it") {
   const fs::path licences = fs::path(PONG_SHIP).parent_path() / "licences";
   for (const char* file : {"LICENSE", "THIRD_PARTY_NOTICES.md", "third_party/Basic/OFL.txt", "third_party/SDL3/LICENSE.txt"})
     if (!fs::exists(licences / file) || fs::file_size(licences / file) == 0) testing::failed(__FILE__, __LINE__, file);
+  // Whose Zengine and Loom are, and where their source is, for whoever is handed the game.
+  std::ifstream in(licences / "THIRD_PARTY_NOTICES.md", std::ios::binary);
+  const std::string notices(std::istreambuf_iterator<char>(in), {});
+  for (const char* words : {"Copyright (c) 2026 Joshua DeMoss", "https://github.com/Krealsion/Zengine",
+                            "https://github.com/Krealsion/Loom", "AGPL-3.0-only"})
+    if (notices.find(words) == std::string::npos) testing::failed(__FILE__, __LINE__, words);
 }
 
 

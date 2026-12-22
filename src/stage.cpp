@@ -1,9 +1,12 @@
 #include <zengine/stage.hpp>
+#include <zengine/words.hpp>
 
 #include <algorithm>
 #include <exception>
 
 namespace zen {
+
+using detail::whole_text;
 
 namespace {
 
@@ -86,8 +89,8 @@ GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
 
 void GameState::play(const std::string& file, Playing how) {
   msg::PlaySound m;
-  m.file = file, m.volume = how.volume, m.pitch = how.pitch, m.side = how.side;
-  m.loops = how.loops, m.channel = std::move(how.channel);
+  m.file = whole_text(file), m.volume = how.volume, m.pitch = how.pitch, m.side = how.side;
+  m.loops = how.loops, m.channel = whole_text(how.channel);
   send([m = std::move(m)](loom::Mail& mail) { mail.send_to_role(role::sound, m); });
 }
 
@@ -99,10 +102,11 @@ void GameState::play(const Tone& t) {
 }
 
 void GameState::stop_sound(const std::string& channel) {
-  send([channel](loom::Mail& mail) { mail.send_to_role(role::sound, msg::StopSound{channel}); });
+  send([channel = whole_text(channel)](loom::Mail& mail) { mail.send_to_role(role::sound, msg::StopSound{channel}); });
 }
 
-void GameState::save_game(const std::string& slot) {
+void GameState::save_game(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (slot.empty()) return complain("save_game was given no name, so nothing was saved.");
   std::string bytes = _stage.kept().to_bytes();
   send([slot, kept = as_bytes(bytes)](loom::Mail& m) {
@@ -111,15 +115,17 @@ void GameState::save_game(const std::string& slot) {
   _stage._saves[slot] = std::move(bytes);
 }
 
-bool GameState::load_game(const std::string& slot) {
+bool GameState::load_game(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (!has_save(slot)) return false;
   _stage._to_load = slot;
   return true;
 }
 
-bool GameState::has_save(const std::string& slot) const { return _stage._saves.contains(slot); }
+bool GameState::has_save(const std::string& slot) const { return _stage._saves.contains(whole_text(slot)); }
 
-void GameState::delete_save(const std::string& slot) {
+void GameState::delete_save(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (slot.empty()) return complain("delete_save was given no name, so nothing was deleted.");
   _stage._saves.erase(slot);
   send([slot](loom::Mail& m) { m.send_to_role(role::shelf, msg::DropSave{slot}); });
@@ -133,13 +139,13 @@ std::vector<std::string> GameState::saves() const {
 
 void GameState::note(std::string words) {
   send([words = std::move(words)](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, false});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), false});
   });
 }
 
 void GameState::complain(std::string words) {
   send([words = std::move(words)](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, true});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
   });
 }
 
@@ -176,7 +182,7 @@ void StageCore::guarded(const char* doing, F&& what) {
   }
   _moves.clear();
   _words.push_back([words = _trouble](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, true});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
   });
 }
 
@@ -208,13 +214,13 @@ void StageCore::begin(const msg::Begin& m) {
   for (const msg::Save& s : m.saves) {
     if (!s.slot.empty()) _saves[s.slot] = as_text(s.kept);
   }
-  if (auto memory = Kept::from_bytes(as_text(m.remembered)); memory && !_begun) {
+  if (auto memory = Kept::from_bytes(as_text(m.remembered)); memory && memory->map() && !_begun) {
     _memory = std::move(*memory);
     _memory_said = as_text(m.remembered);
   }
   _words.push_back([w = _window](loom::Mail& mail) {
     mail.send_to_role(role::screen,
-                      msg::WindowWish{w.title, w.width, w.height, w.scaled, w.resizable, w.pixelated});
+                      msg::WindowWish{whole_text(w.title), w.width, w.height, w.scaled, w.resizable, w.pixelated});
   });
   if (_begun) return;
   _begun = true;
@@ -378,13 +384,14 @@ void StageCore::draw(std::int64_t step) {
     // The window's ways, once a state asks one, each time they change.
     if (s->window_ways != _ways_sent) {
       msg::WindowWays ways = s->window_ways;
+      ways.place = whole_text(ways.place), ways.hotkey = whole_text(ways.hotkey);
       s->window_ways.hide = false;
       _ways_sent = s->window_ways;
       _words.push_back([ways = std::move(ways)](loom::Mail& m) { m.send_to_role(role::screen, ways); });
     }
     if (auto copied = ui.take_copied()) {
       _words.push_back([words = std::move(*copied)](loom::Mail& m) {
-        m.send_to_role(role::screen, msg::Copy{words});
+        m.send_to_role(role::screen, msg::Copy{whole_text(words)});
       });
     }
   } else {
@@ -392,7 +399,7 @@ void StageCore::draw(std::int64_t step) {
   }
   for (std::string& words : _assets.complaints()) {
     _words.push_back([words = std::move(words)](loom::Mail& m) {
-      m.send_to_role(role::conductor, msg::Note{words, true});
+      m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
     });
   }
   _words.push_back([picture = std::move(picture)](loom::Mail& m) {

@@ -6,6 +6,17 @@
 
 namespace zen {
 
+namespace {
+/// Whether a part is on the screen: shown, and all that is around it as well. What is hidden may be
+/// about something that is gone, so nothing asks it for words.
+bool is_seen(const Component* c) {
+  if (!c) return false;
+  for (; c; c = c->parent())
+    if (!c->shown()) return false;
+  return true;
+}
+} // namespace
+
 void Interface::bury(std::unique_ptr<Component> c) {
   if (!c) return;
   // Out of the tree is out of everyone's hands, though it may still be in the middle of a call.
@@ -315,7 +326,7 @@ void Interface::lay_out(Vector2 size, double dt) {
 
   // Over everything: a hover card, once the mouse has rested on what has one and while it stays
   // there (none while a menu is open), and the open menu; each kept inside the window.
-  const Component* carded = _open_menu ? nullptr : _hovered;
+  const Component* carded = _open_menu || !is_seen(_hovered) ? nullptr : _hovered;
   while (carded && !carded->_card) carded = carded->_parent;
   if (_card && (carded != _card_of || _held)) {
     _card->remove(), _card = nullptr;
@@ -383,7 +394,7 @@ void Interface::draw(Graphics& g) {
   if (_open_menu || _card) _over.draw_all(g);
   if (_open_menu || _card) return; // no words over a menu or a card
 
-  if (!_telling || _told_for < 0.45) return;
+  if (!is_seen(_telling) || _told_for < 0.45) return;
   const std::string words = _telling->_tooltip->get();
   if (words.empty()) return;
   const double size = std::round(_theme->text_size * 0.85);
