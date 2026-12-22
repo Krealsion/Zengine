@@ -789,6 +789,34 @@ ZEN_TEST("what is hidden with the box around it lets go of the keyboard, and its
   ZEN_CHECK(drawn().find("high") == std::string::npos);
 }
 
+ZEN_TEST("a long list that is cleared, or whose row takes itself out, builds its rows again") {
+  Screen s;
+  int many = 5;
+  std::string says = "old";
+  std::vector<int> dropped;
+  auto& list = s.root.add<ScrollView>().size(fill(), 200).add<VirtualList>(&many, 20.0, [&](Layout& row, int i) {
+    row.add<Button>("{} {}", says, i).name(std::to_string(i)).on_click([&row] { row.remove(); });
+  });
+  list.on_dropped([&dropped](int i) { dropped.push_back(i); });
+  s.laid().laid();
+  says = "new";
+  s.ui.click(*list.find("2"));
+  ZEN_CHECK_SAME(list.built(), std::size_t(4));
+  s.laid();
+  ZEN_CHECK(dropped == std::vector<int>{2});
+  ZEN_CHECK_SAME(list.built(), std::size_t(5));
+  ZEN_CHECK(list.find("2") && list.find("2")->words() == "new 2" && list.find("2")->box().y == 40);
+  ZEN_CHECK(list.find("3") && list.find("3")->words() == "old 3");
+  dropped.clear();
+  list.clear();
+  ZEN_CHECK_SAME(list.built(), std::size_t(0));
+  s.laid();
+  std::sort(dropped.begin(), dropped.end());
+  ZEN_CHECK(dropped == (std::vector<int>{0, 1, 2, 3, 4}));
+  ZEN_CHECK_SAME(list.count(), std::size_t(5));
+  ZEN_CHECK(list.find("0") && list.find("0")->words() == "new 0");
+}
+
 ZEN_TEST("a text box whose on_change shortens its words goes on from their end") {
   Screen s;
   std::string words = "abcdef";

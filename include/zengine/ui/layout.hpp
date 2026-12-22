@@ -127,7 +127,8 @@ private:
   std::vector<Line> wrapped(const std::vector<Component*>& row, Vector2 room) const;
   double between_lines() const { return _line_spacing >= 0 ? _line_spacing : _spacing; }
   void put(Component& c, Rectangle box);
-  std::unique_ptr<Component> release(Component& child);
+  /// Every way out of a layout is through here, but for its own end.
+  virtual std::unique_ptr<Component> release(Component& child);
 
   Way _way = Way::Down;
   int _columns = 1;
@@ -187,7 +188,8 @@ private:
 ///   });
 ///
 /// A row is built when it comes into view and let go when it is well out of it; `on_dropped`
-/// hears which, for whatever was kept for it.
+/// hears which, for whatever was kept for it. A row that is taken out, by itself or by `clear`, is
+/// let go as well, and is built again in the next picture while its place is in view.
 class VirtualList : public Layout {
 public:
   VirtualList(Live<int> how_many, double row_height,
@@ -215,6 +217,7 @@ protected:
 private:
   /// The rows that can be seen now, as far as the last layout knows, and the overscan.
   std::pair<int, int> wanted(int count) const;
+  std::unique_ptr<Component> release(Component& child) override;
 
   Live<int> _how_many;
   double _row;
@@ -222,6 +225,7 @@ private:
   std::function<void(int)> _dropped;
   int _overscan = 4;
   std::map<int, Layout*> _rows;
+  std::vector<int> _let_go; ///< rows taken out that on_dropped has not heard of yet
 };
 
 } // namespace zen

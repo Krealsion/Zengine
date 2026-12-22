@@ -651,20 +651,24 @@ std::pair<int, int> VirtualList::wanted(int count) const {
   return {std::clamp(first, 0, count - 1), std::clamp(last, 0, count - 1)};
 }
 
+std::unique_ptr<Component> VirtualList::release(Component& child) {
+  const auto row = std::find_if(_rows.begin(), _rows.end(), [&](const auto& r) { return r.second == &child; });
+  if (row != _rows.end()) _let_go.push_back(row->first), _rows.erase(row);
+  return Layout::release(child);
+}
+
 void VirtualList::refresh() {
   const int count = std::max(0, _how_many.get());
   const auto [first, last] = wanted(count);
   // Let go of rows well out of view, and of rows past the end.
   for (auto it = _rows.begin(); it != _rows.end();) {
-    if (it->first < first - _overscan || it->first > last + _overscan || it->first >= count) {
-      const int i = it->first;
-      it->second->remove();
-      it = _rows.erase(it);
-      if (_dropped) _dropped(i);
-    } else {
-      ++it;
-    }
+    Layout& row = *it->second;
+    const int i = it->first;
+    ++it; // before the row goes, and its place in the map with it
+    if (i < first - _overscan || i > last + _overscan || i >= count) row.remove();
   }
+  for (const int i : std::exchange(_let_go, {}))
+    if (_dropped) _dropped(i);
   for (int i = first; i <= last && count > 0; ++i) {
     if (_rows.contains(i)) continue;
     Layout& row = add<Layout>();
