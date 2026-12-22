@@ -56,6 +56,11 @@ endif()
 add_test(NAME check-compiler
   COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_compiler.cmake")
 
+# A game's files, in a folder made after the project was configured.
+add_test(NAME check-assets
+  COMMAND "${CMAKE_COMMAND}" "-DIN=${CMAKE_CURRENT_BINARY_DIR}/assets" "-DGENERATOR=${CMAKE_GENERATOR}"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/check_assets.cmake")
+
 # What the front page says of the starter.
 add_test(NAME check-starter
   COMMAND "${CMAKE_COMMAND}" "-DIN=${CMAKE_CURRENT_BINARY_DIR}/starter" "-DGENERATOR=${CMAKE_GENERATOR}"

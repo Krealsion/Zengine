@@ -12,8 +12,8 @@
 #               the licences of what is in it, and nothing that watches or builds. It ends up in
 #               <build>/ship/pong.
 #
-# ASSETS <folder>   the files the game reads by name; `assets` beside the CMakeLists.txt, when
-#                   there is one, unless told otherwise
+# ASSETS <folder>   the files the game reads by name; `assets` beside the CMakeLists.txt unless told
+#                   otherwise, and that one may be made later, or never
 # WEAVES <target>=<role> ...   other Loom weaves the game speaks with, each made with zen_add_weave
 set(ZENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." CACHE INTERNAL "")
 
@@ -27,12 +27,12 @@ function(zen_add_game name)
   if(NOT sources)
     message(FATAL_ERROR "zen_add_game(${name}): name the game's .cpp files after it.")
   endif()
-  if(NOT game_ASSETS AND IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+  set(may_be_missing OFF)
+  if(NOT game_ASSETS)
     set(game_ASSETS assets)
+    set(may_be_missing ON)
   endif()
-  if(game_ASSETS)
-    cmake_path(ABSOLUTE_PATH game_ASSETS NORMALIZE)
-  endif()
+  cmake_path(ABSOLUTE_PATH game_ASSETS NORMALIZE)
 
   add_library(${name}-code SHARED ${sources})
   target_link_libraries(${name}-code PRIVATE zengine zengine-warnings)
@@ -94,10 +94,12 @@ function(zen_add_game name)
   endif()
   zen_detail_copy_sdl(${name}-ship)
   zen_detail_copy_licences(${name}-ship)
-  if(game_ASSETS)
-    add_custom_command(TARGET ${name}-ship POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${game_ASSETS}" "$<TARGET_FILE_DIR:${name}-ship>/assets")
-  endif()
+  # A target of its own, because it is done each time: files may be new when the program is not.
+  add_custom_target(${name}-ship-assets
+    COMMAND "${CMAKE_COMMAND}" "-DFROM=${game_ASSETS}" "-DTO=${CMAKE_BINARY_DIR}/ship/${name}/assets"
+            -DMAY_BE_MISSING=${may_be_missing} -P "${ZENGINE_DIR}/cmake/copy_assets.cmake"
+    COMMENT "" VERBATIM)
+  add_dependencies(${name}-ship ${name}-ship-assets)
   foreach(weave IN LISTS shipped_targets)
     add_custom_command(TARGET ${name}-ship POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:${weave}> "$<TARGET_FILE_DIR:${name}-ship>")

@@ -25,8 +25,9 @@ zen_add_game(<name> <sources...> [ASSETS <folder>] [WEAVES <target>=<role> ...])
 | `<name>-ship` | the game as it is handed out, in `<build folder>/ship/<name>`: one program with its code, its assets and a `licences` folder, and nothing that watches or builds. It is built only when asked for |
 
 `ASSETS` is the folder the game's files are in. Without it, that is `assets` beside the
-`CMakeLists.txt`, when there is one. `WEAVES` names other weaves the game speaks with, each with the
-role it holds; their libraries are loaded beside the game, rebuilt with it, and shipped with it.
+`CMakeLists.txt`, which may be made at any time, also while the game runs. `WEAVES` names other
+weaves the game speaks with, each with the role it holds; their libraries are loaded beside the
+game, rebuilt with it, and shipped with it.
 
 ### zen_add_weave
 
