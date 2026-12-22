@@ -55,6 +55,11 @@ the workbench tells the conductor: `pause`, `play`, `step`, `back`, `goto`, `aga
 
 Each shape's name on the bus is `zengine.` and its name here, such as `zengine.Step`.
 
+A shape that has been sent stays as it is; what it says differently from then on is its next
+version. `Begin` is at version 2, which added what is remembered, and the rest are at 1. The player
+refuses a game that was built with another version of `Begin`, in words, since it would never begin.
+[`tests/test_messages.cpp`](../../tests/test_messages.cpp) lists what every version has held.
+
 ## The stage
 
 A game's weave keeps one shape, `Held`, with all the game's states and what it remembers in one

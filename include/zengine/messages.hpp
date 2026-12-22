@@ -14,7 +14,9 @@
 #include <string>
 #include <vector>
 
-/// A shape whose name on the bus is not its name in the code.
+/// A shape whose name on the bus is not its name in the code. Who was built with one form of it
+/// hears nothing of another by the same name and version, so a changed shape is a new version
+/// (tests/test_messages.cpp).
 #define ZENGINE_SHAPE(Name, spoken, version, ...)                                                  \
   using ZenSelf = Name;                                                                            \
   static constexpr const char* zen_name = spoken;                                                  \
@@ -50,14 +52,14 @@ struct Remember {
 };
 
 /// To the game: what it needs to know of the outside. The first one starts it; another, sent when
-/// its code has been replaced, only tells it again.
+/// its code has been replaced, only tells it again. Version 1 did not say what is remembered.
 struct Begin {
   std::string assets; ///< the folder its files are in
   std::int64_t seed = 0;
   std::vector<Save> saves;
   loom::Bytes remembered; ///< as the last Remember said it, or empty
   bool being_made = true; ///< false for a game as it is handed to people
-  ZENGINE_SHAPE(Begin, "zengine.Begin", 1, ZEN_FIELDS(assets, seed, saves, remembered, being_made));
+  ZENGINE_SHAPE(Begin, "zengine.Begin", 2, ZEN_FIELDS(assets, seed, saves, remembered, being_made));
 };
 
 struct InputEvent {

@@ -11,7 +11,17 @@ std::filesystem::path detail::path_of(std::string_view name) {
 }
 
 std::string detail::utf8(const std::filesystem::path& path) {
-  const std::u8string s = path.u8string();
+  std::filesystem::path::string_type name = path.native();
+#ifdef _WIN32
+  // Windows lets half of a character into a name. No text can say it, so it is read as U+FFFD.
+  for (std::size_t i = 0; i < name.size(); ++i) {
+    const auto high = [&](std::size_t at) { return at < name.size() && name[at] >= 0xD800 && name[at] < 0xDC00; };
+    const auto low = [&](std::size_t at) { return at < name.size() && name[at] >= 0xDC00 && name[at] < 0xE000; };
+    if (high(i) && low(i + 1)) ++i;
+    else if (high(i) || low(i)) name[i] = 0xFFFD;
+  }
+#endif
+  const std::u8string s = std::filesystem::path(name).u8string();
   return {s.begin(), s.end()};
 }
 

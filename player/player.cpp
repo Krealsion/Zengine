@@ -20,6 +20,7 @@ using detail::utf8;
 namespace {
 
 constexpr double bench_width = 372;
+constexpr const char* other_zengine = "was built with another Zengine, so it cannot begin here. Build it again.";
 /// How much may be spent on remembering moments.
 constexpr std::size_t most_moments = 256u << 20;
 
@@ -156,6 +157,12 @@ void Player::load(Loaded& w) {
   const loom::LoadResult r = _kernel->load(w.name, utf8(w.running), w.role);
   if (!r.ok) throw std::runtime_error("The code of " + w.name + " could not be loaded: " + r.error);
   w.id = r.id;
+  if (!can_begin(w)) throw std::runtime_error("The code of " + w.name + " " + other_zengine);
+}
+
+/// Whether a game's code hears the Begin that starts it. One that does not would only stand there.
+bool Player::can_begin(const Loaded& w) const {
+  return w.role != role::game || _kernel->accepts(w.id, msg::Begin::zen_name, msg::Begin::zen_version);
 }
 
 bool Player::renew(Loaded& w) {
@@ -178,14 +185,18 @@ bool Player::renew(Loaded& w) {
     const msg::Held held = is_game ? held_by(_bus, w.id) : msg::Held{};
     _kernel->unload(w.name);
     const loom::LoadResult l = _kernel->load(w.name, utf8(fresh), w.role);
-    if (!l.ok) {
-      say("The new code could not be loaded: " + (l.error.empty() ? r.error : l.error), true);
+    if (l.ok) w.id = l.id;
+    if (!l.ok || !can_begin(w)) {
+      if (l.ok) {
+        _kernel->unload(w.name);
+        say(std::string("The new code ") + other_zengine, true);
+      } else {
+        say("The new code could not be loaded: " + (l.error.empty() ? r.error : l.error), true);
+      }
       const loom::LoadResult old = _kernel->load(w.name, utf8(before), w.role);
       if (!old.ok) throw std::runtime_error("Neither the new code nor the old could be loaded: " + old.error);
       w.id = old.id;
       fresh = before;
-    } else {
-      w.id = l.id;
     }
     if (is_game) {
       _game = _conductor->game = _screen->game.from = w.id;

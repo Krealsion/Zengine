@@ -88,6 +88,7 @@ private:
   };
 
   void load(Loaded& w);
+  bool can_begin(const Loaded& w) const;
   std::filesystem::path copy_of(const Loaded& w);
   void look_for_new_code();
   bool renew(Loaded& w);

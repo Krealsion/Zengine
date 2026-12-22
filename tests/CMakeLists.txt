@@ -3,6 +3,9 @@ zen_add_test(test-drawing test_drawing.cpp)
 zen_add_test(test-layout test_layout.cpp)
 zen_add_test(test-shade test_shade.cpp)
 zen_add_test(test-stage test_stage.cpp)
+zen_add_test(test-messages test_messages.cpp)
+target_compile_definitions(test-messages PRIVATE
+  "MESSAGES=\"${CMAKE_CURRENT_SOURCE_DIR}/../include/zengine/messages.hpp\"")
 
 # The player, with a game whose code is replaced twice while it runs.
 foreach(version 1 2 3)
@@ -15,12 +18,15 @@ add_library(live-away SHARED live/away_game.cpp)
 target_link_libraries(live-away PRIVATE zengine zengine-warnings)
 target_compile_definitions(live-away PRIVATE ZENGINE_AS_WEAVE)
 loom_weave_build_contract(live-away)
+add_library(live-early SHARED live/early_game.cpp)
+target_link_libraries(live-early PRIVATE zengine zengine-warnings)
+loom_weave_build_contract(live-early)
 zen_add_test(test-player test_player.cpp)
 target_link_libraries(test-player PRIVATE zengine-player)
 target_compile_definitions(test-player PRIVATE
   "LIVE_1=\"$<TARGET_FILE:live-1>\"" "LIVE_2=\"$<TARGET_FILE:live-2>\"" "LIVE_3=\"$<TARGET_FILE:live-3>\""
-  "LIVE_AWAY=\"$<TARGET_FILE:live-away>\"" "PONG_CODE=\"$<TARGET_FILE:pong-code>\"" "PONG_SHIP=\"$<TARGET_FILE:pong-ship>\"")
-add_dependencies(test-player live-away live-1 live-2 live-3 pong-code pong-ship)
+  "LIVE_AWAY=\"$<TARGET_FILE:live-away>\"" "LIVE_EARLY=\"$<TARGET_FILE:live-early>\"" "PONG_CODE=\"$<TARGET_FILE:pong-code>\"" "PONG_SHIP=\"$<TARGET_FILE:pong-ship>\"")
+add_dependencies(test-player live-away live-early live-1 live-2 live-3 pong-code pong-ship)
 zen_detail_copy_sdl(test-player)
 
 # The examples on the pages.

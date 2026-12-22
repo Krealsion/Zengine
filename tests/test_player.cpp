@@ -3,6 +3,7 @@
 
 #include <main.hpp>
 #include <player.hpp>
+#include <shelf.hpp>
 #include <zengine/bitmap.hpp>
 #include <zengine/rehearsal.hpp>
 
@@ -138,6 +139,51 @@ ZEN_TEST("new code is taken in while the game runs, and the game goes on from wh
   for (const msg::Note& n : player.said()) {
     if (n.trouble) ZEN_CHECK_SAME(n.words, "");
   }
+}
+
+ZEN_TEST("a game built with another Zengine is refused in words, and is not left standing") {
+  const Folder folder;
+  const fs::path code = folder.path / "early-code.dll";
+  fs::copy_file(LIVE_EARLY, code);
+  std::string said;
+  try {
+    Player player(options(folder, code));
+  } catch (const std::exception& e) {
+    said = e.what();
+  }
+  ZEN_CHECK(said.find("built with another Zengine") != std::string::npos);
+}
+
+ZEN_TEST("new code built with another Zengine is refused in words, and the game plays on as it was") {
+  const Folder folder;
+  const fs::path code = folder.path / "live-code.dll";
+  fs::copy_file(LIVE_1, code);
+  Player::Options o = options(folder, code);
+  o.recipe = Recipe{};
+  std::thread at_work([&] {
+    for (const char* next : {LIVE_EARLY, LIVE_2, LIVE_3}) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(700));
+      std::error_code failed;
+      fs::copy_file(next, code, fs::copy_options::overwrite_existing, failed);
+      fs::last_write_time(code, fs::file_time_type::clock::now(), failed);
+    }
+  });
+  Player player(std::move(o));
+  player.run(); // until the third version ends the game
+  at_work.join();
+  ZEN_CHECK_SAME(times_said(player, {"new code", "built with another Zengine"}), 1);
+  ZEN_CHECK_SAME(step_of(player, 1), 1); // its first, before the refused one came
+  ZEN_CHECK(step_of(player, 2) > 1);
+}
+
+ZEN_TEST("a file in the saves folder is no trouble, whatever letters are in its name") {
+  const Folder folder;
+  const fs::path saves = folder.path / "saves";
+  fs::create_directories(saves);
+  for (const wchar_t* name : {L"\u65e5\u672c.txt", L"\xd83d\xde00.save.json", L"half \xd83d.txt", L"half \xdc00.save.json"})
+    std::ofstream(saves / name) << "{}";
+  Shelf shelf(saves);
+  for (const msg::Save& s : shelf.all()) ZEN_CHECK(!s.slot.empty());
 }
 
 ZEN_TEST("what a state that is away remembers is still in its file once new code is taken in") {
