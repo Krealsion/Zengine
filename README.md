@@ -5,6 +5,9 @@ Zengine is a low-ceremony C++ engine for small games. You write a game's state, 
 stands on [Loom](https://github.com/Krealsion/Loom), a bus on which pieces of code speak in messages
 and can be replaced while the program goes on.
 
+Zengine is under the AGPL-3.0-only, and so is a game you make with it and hand to somebody:
+[what that means for your game](#what-that-means-for-your-game).
+
 ![Pong, the game that comes with Zengine, in the middle of a rally](docs/pictures/pong.png)
 
 This is a whole program:
@@ -41,8 +44,8 @@ panel where you can change each value by hand, and new code that takes over the 
 
 ## Play one
 
-You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
-newer, and Git. From the top of a clone, in PowerShell:
+You need Windows, the C++ tools of Visual Studio 2026, CMake 3.25 or newer, and Git. From the top of
+a clone, in PowerShell:
 
 ```powershell
 .\play pong
@@ -127,10 +130,20 @@ unless a file or directory states otherwise. [LICENSE](LICENSE) is its whole tex
 the same way. What others made, in [third_party](third_party), stays under licences of its own:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+### What that means for your game
+
+**A game made with Zengine comes under the AGPL's terms.** Zengine and Loom are part of it, so when
+you hand it to somebody, the whole game goes under the AGPL-3.0-only, your own code included, and
+its source goes with it. A game that stays on your own machine asks nothing of you.
+
+Loom is drafting [a creations
+exception](https://github.com/Krealsion/Loom/blob/main/LICENSING.md#what-this-means): an additional
+permission meant to keep what you create yours. Until it is published there is none, and the terms
+above are the ones that hold.
+
 ### When you hand a game to somebody
 
-A game made with Zengine has Zengine and Loom in it, so it is handed on under the AGPL-3.0-only as
-well. This is what that asks of you, in short; LICENSE is what counts.
+This is what the licence asks of you then, in short; LICENSE is what counts.
 
 - **Leave the `licences` folder with the game.** The [build puts it
   there](docs/making-a-game.md#hand-the-game-to-somebody), beside the program. It holds Zengine's

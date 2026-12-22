@@ -6,6 +6,11 @@ This page is for everyone who changes Zengine, a person or an agent. It says how
 it, what a change has to show, how text is written here, and how a change is sent. To make a game
 with Zengine you need none of it: [making a game](docs/making-a-game.md) is the page for that.
 
+**Code from outside waits for now.** The terms on which Zengine takes somebody else's code are not
+set yet, and until they are, no pull request from outside is merged. An issue is welcome today: what
+broke, what was hard to find, what you would want. When the terms are set, this page says them, and
+everything below holds for your pull request as well.
+
 Zengine works by the same rules as [Loom](https://github.com/Krealsion/Loom), which it stands on,
 and [Loom's guide](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md) gives the reasons
 for them at length. This page holds what is true for Zengine.
@@ -27,8 +32,8 @@ for them at length. This page holds what is true for Zengine.
 
 ## Build and test
 
-You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
-newer, and Git. From the top of a clone:
+You need Windows, the C++ tools of Visual Studio 2026, CMake 3.25 or newer, and Git. From the top of
+a clone:
 
 ```powershell
 cmake -S . -B build
@@ -61,6 +66,10 @@ complained: look too at whether the test that matters was among those that ran.
   change to the window, the sound or the rebuilding, in `tests/test_player.cpp`.
 - **Try it by hand** when it can be seen or felt, with `.\play pong` or an example, and change the
   game's code while it runs: a game's state has to come through.
+- **A message that is changed is a new version.** Code built with one form of a message hears
+  nothing of another by the same name and version, and nobody is told. `tests/test_messages.cpp`
+  has what each version has held: the changed one takes the next number, and a line of its own
+  there.
 - **Keep the documentation true.** A change that makes a sentence false corrects it, in the same
   pull request, wherever it stands: a header, a guide, the reference, an example.
 - **Read the whole difference before you send it**, every file, as a reviewer will.
@@ -106,7 +115,8 @@ Three things about the pages are held by the test suite.
   makes it, never an AI agent, and no commit or pull request carries a co-author line or a credit to
   an AI. You are the one who answers for the code you send, whatever helped you write it, so take
   care in it.
-- **A maintainer merges.** Leave the pull request open once it is ready.
+- **A maintainer merges**, and one from outside only once [the terms are set](#summary). Leave the
+  pull request open once it is ready.
 
 ## Closing summary
 
