@@ -46,6 +46,9 @@ target_include_directories(test-docs PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME check-pages
   COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_pages.cmake")
 
+add_test(NAME check-compiler
+  COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_compiler.cmake")
+
 # What the front page says of the starter.
 add_test(NAME check-starter
   COMMAND "${CMAKE_COMMAND}" "-DIN=${CMAKE_CURRENT_BINARY_DIR}/starter" "-DGENERATOR=${CMAKE_GENERATOR}"

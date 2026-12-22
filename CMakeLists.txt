@@ -9,6 +9,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug or Release" FORCE)
 endif()
 
+include(cmake/ZengineCompiler.cmake)
+
 # What Zengine stands on.
 include(cmake/ZengineLoom.cmake)
 

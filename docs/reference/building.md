@@ -50,6 +50,7 @@ makes a program of [tests](testing.md), and adds it to CTest under the same name
 | Option | What it does |
 |---|---|
 | `ZENGINE_LOOM_DIR` | the folder with Loom's source, used as it stands. Empty, Loom is fetched from GitHub at the commit [`cmake/ZengineLoom.cmake`](../../cmake/ZengineLoom.cmake) names |
+| `ZENGINE_ANY_COMPILER` | `ON` tries a compiler Zengine has not been built with, such as Visual Studio 2022's, which is refused otherwise |
 | `ZENGINE_TESTS` | adds Zengine's own tests to a project that has Zengine inside it. Off unless asked; a clone built by itself always has them |
 
 Zengine carries SDL3 for Windows. On another system it looks for an installed SDL3 with
