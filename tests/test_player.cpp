@@ -11,6 +11,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <random>
 #include <thread>
 
 using namespace zen;
@@ -18,15 +19,45 @@ namespace fs = std::filesystem;
 
 namespace {
 
-/// A folder of this test's own, gone when it is over.
+/// A folder of this test's own, whatever else runs beside it, gone when it is over.
 struct Folder {
-  fs::path path = fs::temp_directory_path() / std::format("zengine-test-{}", SDL_GetTicksNS());
+  fs::path path = fs::temp_directory_path() / std::format("zengine-test-{:08x}{:08x}", std::random_device{}(), std::random_device{}());
   Folder() { fs::create_directories(path); }
   ~Folder() {
     std::error_code ignored;
     fs::remove_all(path, ignored);
   }
 };
+
+/// New code for a game that runs, and what the game remembers once it has run as it is before.
+struct Next {
+  const char* code;
+  const char* after;
+};
+/// Puts each in the place of the game's code when what is there has run: its copy was taken, and it
+/// has written down what it remembers. However slow the machine, none comes before its time.
+void replace_code(const Folder& folder, const fs::path& code, std::initializer_list<Next> with) {
+  const auto has_run = [&](int times, const std::string& remembers) {
+    std::error_code none_yet;
+    bool taken = false;
+    for (const auto& each : fs::recursive_directory_iterator(folder.path / ".running", none_yet))
+      taken |= each.path().stem().string() == std::format("{}-{}", code.stem().string(), times);
+    std::ifstream in(folder.path / "saves" / "remembered.json", std::ios::binary);
+    const std::string text(std::istreambuf_iterator<char>(in), {});
+    return taken && text.find(remembers) != std::string::npos;
+  };
+  const auto a_moment = [] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); };
+  int times = 0;
+  for (const Next& next : with) {
+    ++times;
+    for (int tries = 0; tries < 1200 && !has_run(times, next.after); ++tries) a_moment();
+    std::error_code failed;
+    for (fs::copy_file(next.code, code, fs::copy_options::overwrite_existing, failed); failed;
+         fs::copy_file(next.code, code, fs::copy_options::overwrite_existing, failed))
+      a_moment(); // it is being read
+    fs::last_write_time(code, fs::file_time_type::clock::now(), failed);
+  }
+}
 
 Player::Options options(const Folder& folder, const fs::path& code) {
   Player::Options o;
@@ -127,16 +158,10 @@ ZEN_TEST("new code is taken in while the game runs, and the game goes on from wh
   const fs::path code = folder.path / "live-code.dll";
   fs::copy_file(LIVE_1, code);
   Player::Options o = options(folder, code);
+  o.saves = folder.path / "saves";
   o.recipe = Recipe{}; // it watches its code, and has nothing to build it from
 
-  std::thread at_work([&] {
-    for (const char* next : {LIVE_2, LIVE_3}) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(700));
-      std::error_code failed;
-      fs::copy_file(next, code, fs::copy_options::overwrite_existing, failed);
-      fs::last_write_time(code, fs::file_time_type::clock::now(), failed);
-    }
-  });
+  std::thread at_work([&] { replace_code(folder, code, {{LIVE_2, "\"version\": 1"}, {LIVE_3, "\"version\": 2"}}); });
   Player player(std::move(o));
   player.run(); // until the third version ends the game
   at_work.join();
@@ -176,14 +201,10 @@ ZEN_TEST("new code built with another Zengine is refused in words, and the game 
   const fs::path code = folder.path / "live-code.dll";
   fs::copy_file(LIVE_1, code);
   Player::Options o = options(folder, code);
+  o.saves = folder.path / "saves";
   o.recipe = Recipe{};
   std::thread at_work([&] {
-    for (const char* next : {LIVE_EARLY, LIVE_2, LIVE_3}) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(700));
-      std::error_code failed;
-      fs::copy_file(next, code, fs::copy_options::overwrite_existing, failed);
-      fs::last_write_time(code, fs::file_time_type::clock::now(), failed);
-    }
+    replace_code(folder, code, {{LIVE_EARLY, "\"version\": 1"}, {LIVE_2, "\"version\": 1"}, {LIVE_3, "\"version\": 2"}});
   });
   Player player(std::move(o));
   player.run(); // until the third version ends the game
@@ -254,11 +275,7 @@ ZEN_TEST("what a state that is away remembers is still in its file once new code
   Player::Options o = options(folder, code);
   o.saves = folder.path / "saves";
   o.recipe = Recipe{};
-  std::thread at_work([&] { // the same code, built again
-    std::this_thread::sleep_for(std::chrono::milliseconds(700));
-    std::error_code failed;
-    fs::last_write_time(code, fs::file_time_type::clock::now() + std::chrono::seconds(5), failed);
-  });
+  std::thread at_work([&] { replace_code(folder, code, {{LIVE_AWAY, "\"best\": 100"}}); }); // the same code, built again
   Player player(std::move(o));
   player.run();
   at_work.join();
