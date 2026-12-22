@@ -32,7 +32,7 @@ for them at length. This page holds what is true for Zengine.
 
 ## Build and test
 
-You need Windows, the C++ tools of Visual Studio 2026, CMake 3.25 or newer, and Git. From the top of
+You need Windows, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, and Git. From the top of
 a clone:
 
 ```powershell

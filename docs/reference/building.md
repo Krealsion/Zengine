@@ -10,7 +10,7 @@ everything a game's program can be told on the command line. The functions are i
 
 `add_subdirectory` of a clone of Zengine brings the functions below, and Loom with them. The
 [starter's `CMakeLists.txt`](../../starter/CMakeLists.txt) is the whole of what a project needs. It
-asks for C++23 and CMake 3.25.
+asks for C++23 and CMake 4.2, the first that knows Visual Studio 2026.
 
 ### zen_add_game
 

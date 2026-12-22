@@ -46,6 +46,13 @@ target_include_directories(test-docs PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME check-pages
   COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_pages.cmake")
 
+# `play`, on a small repository made of the file itself and games that stand in for Zengine's.
+if(WIN32 AND CMAKE_GENERATOR MATCHES "Visual Studio")
+  add_test(NAME check-play
+    COMMAND "${CMAKE_COMMAND}" "-DIN=${CMAKE_CURRENT_BINARY_DIR}/play it (here)"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/check_play.cmake")
+endif()
+
 add_test(NAME check-compiler
   COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_compiler.cmake")
 

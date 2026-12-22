@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 4.2) # the first that knows Visual Studio 2026
 
 project(zengine VERSION 0.3.0 LANGUAGES CXX)
 

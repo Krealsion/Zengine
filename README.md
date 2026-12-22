@@ -44,7 +44,7 @@ panel where you can change each value by hand, and new code that takes over the 
 
 ## Play one
 
-You need Windows, the C++ tools of Visual Studio 2026, CMake 3.25 or newer, and Git. From the top of
+You need Windows, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, and Git. From the top of
 a clone, in PowerShell:
 
 ```powershell
@@ -134,7 +134,8 @@ the same way. What others made, in [third_party](third_party), stays under licen
 
 **A game made with Zengine comes under the AGPL's terms.** Zengine and Loom are part of it, so when
 you hand it to somebody, the whole game goes under the AGPL-3.0-only, your own code included, and
-its source goes with it. A game that stays on your own machine asks nothing of you.
+its source goes with it. Whoever plays it over a network, without being handed it, is offered the
+source too. A game that only you play asks nothing of you.
 
 Loom is drafting [a creations
 exception](https://github.com/Krealsion/Loom/blob/main/LICENSING.md#what-this-means): an additional
