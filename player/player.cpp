@@ -35,10 +35,12 @@ W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Args&&... 
   return raw;
 }
 
-/// Short words that differ when the bytes do (FNV-1a), for telling whether two runs ended alike.
-std::string fingerprint(const loom::Bytes& bytes) {
+/// Short words that differ when what a game keeps does (FNV-1a), for telling whether two runs ended
+/// alike. Where its files are is not of the game: the same run may be done again in another folder.
+std::string fingerprint(Kept game) {
+  if (game.map()) std::erase_if(*game.map(), [](const auto& each) { return each.first == "assets"; });
   std::uint64_t h = 0xcbf29ce484222325ull;
-  for (const std::uint8_t b : bytes) h = (h ^ b) * 0x100000001b3ull;
+  for (const char c : game.to_bytes()) h = (h ^ std::uint8_t(c)) * 0x100000001b3ull;
   return std::format("{:016x}", h);
 }
 
@@ -274,6 +276,10 @@ void Player::write_down(msg::Note note) {
 
 void Player::complain(const std::string& words) {
   if (_complained.insert(words).second) write_down({words, true});
+}
+
+void Player::say_where_it_ends() {
+  write_down({std::format("The run ends at step {}, in state {}", _step, fingerprint(now())), false});
 }
 
 Kept Player::now() {
@@ -533,9 +539,7 @@ int Player::run() {
     }
     if (_conductor->quit) break;
     if (!_replay.empty() && _replayed >= _replay.size() && !std::exchange(ended_replay, true)) {
-      std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
-                  fingerprint(held_by(_bus, _game).kept).c_str());
-      std::fflush(stdout);
+      say_where_it_ends();
       if (_options.headless && _options.picture.empty()) break;
     }
 
@@ -577,14 +581,14 @@ int Player::run() {
     _bus.drain_until_idle();
   }
 
+  // Before the states hear that it is over, as a run done again is told of before it goes on.
+  if (!_options.record.empty() || (!_replay.empty() && !ended_replay)) say_where_it_ends();
   tell(_game, msg::Closing{});
   for (msg::Note& n : std::exchange(_conductor->notes, {})) write_down(std::move(n));
   if (!_options.record.empty()) {
     std::ofstream out(_options.record, std::ios::binary);
     const std::string bytes = _recording.to_bytes();
     out.write(bytes.data(), std::streamsize(bytes.size()));
-    std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
-                fingerprint(held_by(_bus, _game).kept).c_str());
   }
   const Kept ended = now();
   const Kept* trouble = ended.find("trouble");

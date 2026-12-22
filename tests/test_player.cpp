@@ -105,6 +105,16 @@ public:
     if (input.pressed(Key::S)) save_game("");
   }
 };
+/// Ends itself when it is told to, and keeps how often it was left.
+class Leaves : public GameState {
+public:
+  int left = 0;
+  ZEN_KEEP(left);
+  void update(double) override {
+    if (input.pressed(Key::Q)) exit();
+  }
+  void leave() override { ++left; }
+};
 class Breaks : public GameState {
 public:
   void update(double) override {
@@ -313,6 +323,33 @@ ZEN_TEST("a run that was written down ends the same when it is done again") {
   }
   ZEN_CHECK(first.find("\"Pong\"") != std::string::npos);
   ZEN_CHECK(first == again);
+}
+
+ZEN_TEST("a run says where it ends, the same when it is done again, wherever its files are") {
+  const auto end_of = [](Player::Options o) {
+    Player player(std::move(o));
+    player.run();
+    std::string all;
+    for (const msg::Note& n : player.said())
+      if (n.words.starts_with("The run ends")) all += n.words + "\n";
+    return all;
+  };
+  struct Way {
+    const char* name;
+    bool quits, moved;
+  };
+  for (const Way way : {Way{"by its time", false, false}, Way{"in another folder", false, true}, Way{"by its own Quit", true, false}}) {
+    const Folder folder;
+    Player::Options o = built_in<Leaves>(folder);
+    o.assets = folder.path / "assets", o.record = folder.path / "run", o.after = 0.5;
+    if (way.quits) o.script = {key(0.2, Key::Q)};
+    const std::string first = end_of(std::move(o));
+    o = built_in<Leaves>(folder);
+    o.assets = folder.path / (way.moved ? "elsewhere" : "assets"), o.replay = folder.path / "run";
+    const std::string again = end_of(std::move(o));
+    if (std::count(first.begin(), first.end(), '\n') != 1 || first != again)
+      testing::failed(__FILE__, __LINE__, std::format("{}: {} and then {}", way.name, first, again));
+  }
 }
 
 ZEN_TEST("saves are kept in files, and broken files are passed over") {

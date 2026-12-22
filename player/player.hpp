@@ -111,6 +111,8 @@ private:
   void write_down(msg::Note note);
   /// Write down what went wrong, unless it was said already.
   void complain(const std::string& words);
+  /// At which step a run that is written down or done again ends, and in what state.
+  void say_where_it_ends();
   void write_picture(const std::filesystem::path& file, const Bitmap& picture);
   bool developing() const { return _options.recipe.has_value(); }
 
