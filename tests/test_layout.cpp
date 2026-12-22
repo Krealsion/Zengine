@@ -836,6 +836,40 @@ ZEN_TEST("a list that is hidden is not asked how long it is, and has the rows it
   ZEN_CHECK(all.box().height > 0 && seen.box().height == 40);
 }
 
+ZEN_TEST("words that change under a caret or a choice leave neither in the middle of a character") {
+  Screen s;
+  std::string words;
+  const auto put = [&](std::string_view typed, std::string_view sign) {
+    if (const auto i = words.find(typed); i != words.npos) words.replace(i, typed.size(), sign);
+  };
+  auto& box = s.root.add<TextBox>(&words).on_change([&] {
+    put(":)", "\xF0\x9F\x99\x82");
+    put("->", "\xE2\x86\x92");
+  });
+  std::string told = "abcdef";
+  auto& text = s.root.add<Text>(&told).selectable(true);
+  s.laid();
+  Hands h{s};
+  const auto typed = [](std::string t) { return Event{Event::Kind::Typed, 0, {}, std::move(t)}; };
+  box.focus();
+  for (const char* c : {"h", "i", ":", ")", "!", "-", ">", "b"}) h.frame({typed(c)});
+  ZEN_CHECK(words == "hi\xF0\x9F\x99\x82!\xE2\x86\x92" "b");
+  for (int i = 0; i < 4; ++i) h.keys({Key::Backspace});
+  ZEN_CHECK_SAME(words, std::string("hi"));
+  // The game puts other words there, and the caret after the second byte is in the middle of one.
+  words = "d\xC3\xA9j\xC3\xA0";
+  s.laid();
+  h.frame({typed("x")});
+  ZEN_CHECK(words == "d\xC3\xA9xj\xC3\xA0");
+
+  text.focus();
+  s.laid();
+  text.choose(1, 4);
+  told = "\xC3\xA9\xC3\xA9\xE2\x86\x92";
+  s.laid();
+  ZEN_CHECK(text.chosen() == "\xC3\xA9");
+}
+
 ZEN_TEST("a text box whose on_change shortens its words goes on from their end") {
   Screen s;
   std::string words = "abcdef";

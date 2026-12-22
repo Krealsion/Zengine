@@ -370,7 +370,7 @@ private:
   void type(std::string_view words);
   void erase_chosen();
   void changed();
-  /// Keep the caret and the anchor within the words.
+  /// Keep the caret and the anchor within the words, and between two characters.
   void stay_inside();
   void move(std::size_t to, bool choosing);
   std::size_t word_before(std::size_t at) const;

@@ -8,6 +8,12 @@ namespace zen {
 namespace {
 /// Move `value` toward 1 or 0, getting there in about an eighth of a second.
 void fade(double& value, bool on, double dt) { value = approach(value, on ? 1 : 0, dt * 8); }
+/// A place in words that may have changed since: within them, and past the character it is in the
+/// middle of. So a caret after ":)" stands after the smile that was put there for it.
+std::size_t whole_place(std::string_view words, std::size_t at) {
+  while (at < words.size() && (std::uint8_t(words[at]) & 0xC0) == 0x80) ++at;
+  return std::min(at, words.size());
+}
 } // namespace
 
 // ---- text ----
@@ -17,7 +23,7 @@ void Text::refresh() {
   if (!shown()) return;
   _now = _words.get();
   if (!focused()) _from = _to = 0; // what was chosen goes when something else is
-  _from = std::min(_from, _now.size()), _to = std::min(_to, _now.size());
+  _from = whole_place(_now, _from), _to = whole_place(_now, _to);
   _color_now = _colored ? _color.get() : _faint ? theme().faint : theme().text;
 }
 
@@ -343,12 +349,12 @@ void TextBox::type(std::string_view words) {
 
 void TextBox::changed() {
   if (_on_change) _on_change();
-  stay_inside(); // it may have made the words shorter
+  stay_inside(); // it may have changed the words
 }
 
 void TextBox::stay_inside() {
-  _caret = std::min(_caret, _text->size());
-  _anchor = std::min(_anchor, _text->size());
+  _caret = whole_place(*_text, _caret);
+  _anchor = whole_place(*_text, _anchor);
 }
 
 void TextBox::update(double dt) {
