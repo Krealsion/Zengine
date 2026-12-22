@@ -20,9 +20,13 @@ The guide is [keeping state](../keeping-state.md); the headers are
 | another state of the same type | starts at its default | starts with what was last noted |
 | the program started again | gone, unless a save is loaded | there |
 
-What is remembered is noted every 120 pictures, whenever a state is made or taken away, before a
-save is loaded, and when the game is closed. New code and a step back take it along whole: also what
-belongs to a state that is not on the stack then.
+What is remembered is noted every 120 pictures, whenever a state is made, once a state that is taken
+away has had its `leave()`, before a save is loaded, and when the game is closed. New code and a
+step back take it along whole: also what belongs to a state that is not on the stack then.
+
+A state that `replace` or `go_to` puts in the place of one of its own type is made before that one
+leaves. What the old one still changes, in that update or in its `leave()`, is told to the new one
+before its `start()`, also over what was set on it. The rest of what was set on it stays.
 
 ## What can be kept
 

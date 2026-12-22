@@ -138,7 +138,7 @@ public:
 What is remembered belongs to the type of the state: every new `Run` starts with the last one's
 `best`. Loading a save leaves it alone, so a best score does not go down when an old game is taken
 up again. It is written down about every two seconds, when a state is made or taken away, before a
-save is loaded, and when the game is closed.
+save is loaded, and when the game is closed. A best score may also be worked out in `leave()`.
 
 ## Closing summary
 

@@ -133,6 +133,28 @@ public:
   }
 };
 
+/// Its best score is worked out as it is left, and once after it asked to be.
+class Attempt : public GameState {
+public:
+  int score = 0, best = 0, games = 0;
+  ZEN_KEEP(score);
+  ZEN_REMEMBER(best, games);
+  void update(double) override {
+    ++score;
+    if (input.pressed(Key::M)) pop();
+    if (input.pressed(Key::R)) replace<Attempt>().games = games + 1;
+    if (input.pressed(Key::G)) go_to<Attempt>().games = games + 1;
+    if (input.pressed(Key::N)) replace<Attempt>(), games = 50;
+  }
+  void leave() override { best = std::max(best, score); }
+};
+class Hall : public GameState {
+public:
+  void update(double) override {
+    if (input.pressed(Key::P)) push<Attempt>();
+  }
+};
+
 /// Reads the words typed for itself, with no component to take them, once it is told to.
 class Typist : public GameState {
 public:
@@ -478,6 +500,25 @@ ZEN_TEST("what a state that is away remembers outlasts new code, broken or whole
   Rehearsal<Lobby> other; // a game that has begun, as when new code hears other messages
   other.recall(then);
   ZEN_CHECK_SAME(best(other), 100);
+}
+
+ZEN_TEST("what a state remembers as it is left is there for the next of its kind, however it was left") {
+  for (const Key way : {Key::M, Key::R, Key::G}) {
+    Rehearsal<Hall> g;
+    g.press(Key::P);
+    g.step(50);
+    const int score = g.state<Attempt>()->score;
+    g.press(way);
+    if (way == Key::M) g.reload(), g.press(Key::P);
+    g.step(130); // and it is not put back down when it is noted again
+    const Attempt* next = g.state<Attempt>();
+    ZEN_CHECK(next && next->best > score);
+    ZEN_CHECK_SAME(next ? next->games : -1, way == Key::M ? 0 : 1); // as it was told when it was made
+  }
+  Rehearsal<Hall> g;
+  g.press(Key::P);
+  g.press(Key::N);
+  ZEN_CHECK_SAME(g.state<Attempt>()->games, 50); // changed in the same update, after the next was made
 }
 
 ZEN_TEST("a save has to have a name") {

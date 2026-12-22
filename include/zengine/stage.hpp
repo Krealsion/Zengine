@@ -56,12 +56,15 @@ private:
     detail::Going how;
     GameState* from;
     std::unique_ptr<GameState> to; ///< null to pop
+    Kept told; ///< what was remembered of its kind when `to` was made, and it was told
   };
 
   /// `theme` is what it begins with; when null, that of the state it will stand on.
   std::unique_ptr<GameState> make(const detail::StateKind& kind, const Theme* theme = nullptr);
   void settle_moves();
   void drop_top(std::vector<std::unique_ptr<GameState>>& gone);
+  /// Tell the state a move puts in place what was remembered of its kind since it was made.
+  void catch_up(const Move& move);
   void update_once(double dt);
   void lay_out(double dt);
   void draw(std::int64_t step);

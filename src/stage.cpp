@@ -77,13 +77,14 @@ bool GameState::may_say(const loom::Schema& shape) {
   return false;
 }
 
-void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr}); }
+void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr, {}}); }
 void GameState::exit() { _stage._over = true; }
 
 GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
   std::unique_ptr<GameState> made = _stage.make(kind, &theme);
   GameState& out = *made;
-  _stage._moves.push_back({how, this, std::move(made)});
+  const Kept* told = _stage._memory.find(kind.name);
+  _stage._moves.push_back({how, this, std::move(made), told ? *told : Kept{}});
   return out;
 }
 
@@ -233,10 +234,24 @@ void StageCore::begin(const msg::Begin& m) {
 }
 
 void StageCore::drop_top(std::vector<std::unique_ptr<GameState>>& gone) {
-  note_remembered();
   _stack.back()->leave();
+  note_remembered(); // with what it did as it left, while it is still there to be asked
   gone.push_back(std::move(_stack.back()));
   _stack.pop_back();
+}
+
+void StageCore::catch_up(const Move& move) {
+  // It was made before the one it follows had left. Only what is new since: the rest may have been
+  // set on it by the state that made it.
+  const Kept* now = _memory.find(move.to->_kind->name);
+  if (!now || !now->map()) return;
+  Kept fresh(Kept::Map{});
+  for (const auto& [name, value] : *now->map()) {
+    const Kept* before = move.told.find(name);
+    if (!before || *before != value) fresh[name] = value;
+  }
+  Keeper k = Keeper::loading(fresh);
+  move.to->_kind->remember(*move.to, k);
 }
 
 void StageCore::settle_moves() {
@@ -261,6 +276,7 @@ void StageCore::settle_moves() {
         top()->covered();
       }
       if (move.to) {
+        catch_up(move);
         _stack.push_back(std::move(move.to));
         top()->start();
       } else if (top() && top() != was_top) {
