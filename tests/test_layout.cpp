@@ -817,6 +817,25 @@ ZEN_TEST("a long list that is cleared, or whose row takes itself out, builds its
   ZEN_CHECK(list.find("0") && list.find("0")->words() == "new 0");
 }
 
+ZEN_TEST("a list that is hidden is not asked how long it is, and has the rows it needs when it is back") {
+  Screen s;
+  bool there = true;
+  int many = 3, asked_of_nothing = 0;
+  const auto how_many = [&] { return asked_of_nothing += !there, many; };
+  const auto row = [](Layout& r, int i) { r.add<Text>("row {}", i); };
+  auto& all = s.root.add<Repeat>(how_many, row).shown_when(&there);
+  auto& seen = s.root.add<ScrollView>().size(fill(), 100).add<VirtualList>(how_many, 20.0, row).shown_when(&there);
+  s.laid();
+  there = false;
+  s.laid().laid();
+  ZEN_CHECK_SAME(asked_of_nothing, 0);
+  there = true, many = 2;
+  s.laid();
+  ZEN_CHECK_SAME(all.count(), std::size_t(2));
+  ZEN_CHECK_SAME(seen.count(), std::size_t(2));
+  ZEN_CHECK(all.box().height > 0 && seen.box().height == 40);
+}
+
 ZEN_TEST("a text box whose on_change shortens its words goes on from their end") {
   Screen s;
   std::string words = "abcdef";

@@ -120,6 +120,10 @@ private:
     double natural = 0, thick = 0;
   };
   static Layout& grab(Layout& l) { return l; }
+  friend class Repeat;
+  /// Have the children there should be now. Asked only while it is shown, before they are refreshed:
+  /// the list a hidden one is about may be gone.
+  virtual void fit_rows() {}
 
   std::vector<Component*> flow() const;
   std::vector<double> widths(const std::vector<Component*>& row, double room) const;
@@ -209,7 +213,6 @@ public:
   int last_built() const { return _rows.empty() ? -1 : _rows.rbegin()->first; }
 
 protected:
-  void refresh() override;
   double fit_width(double widest) override { return widest; }
   double fit_height(double width) override;
   void place(const Rectangle& box) override;
@@ -217,6 +220,7 @@ protected:
 private:
   /// The rows that can be seen now, as far as the last layout knows, and the overscan.
   std::pair<int, int> wanted(int count) const;
+  void fit_rows() override;
   std::unique_ptr<Component> release(Component& child) override;
 
   Live<int> _how_many;

@@ -234,6 +234,7 @@ void Layout::refresh() {
     if (_border.is_constant() && _border_now.alpha == 0) _border_now = t.line, _border_thickness = 1;
     if (_rounded == 0) _rounded = t.rounded * 1.5;
   }
+  fit_rows();
   for (std::size_t i = 0; i < _children.size(); ++i) _children[i]->refresh();
 }
 
@@ -657,7 +658,7 @@ std::unique_ptr<Component> VirtualList::release(Component& child) {
   return Layout::release(child);
 }
 
-void VirtualList::refresh() {
+void VirtualList::fit_rows() {
   const int count = std::max(0, _how_many.get());
   const auto [first, last] = wanted(count);
   // Let go of rows well out of view, and of rows past the end.
@@ -676,7 +677,6 @@ void VirtualList::refresh() {
     if (_build) _build(row, i);
     _rows[i] = &row;
   }
-  Layout::refresh();
 }
 
 double VirtualList::fit_height(double) {
@@ -691,7 +691,7 @@ void VirtualList::place(const Rectangle& b) {
     place_child(*row, {in.x, in.y + i * (_row + _spacing), in.width, _row});
 }
 
-void Repeat::refresh() {
+void Repeat::fit_rows() {
   const int wanted = std::max(0, _how_many.get());
   while (int(count()) > wanted) child(count() - 1).remove();
   while (int(count()) < wanted) {
@@ -700,7 +700,6 @@ void Repeat::refresh() {
     row.width(fill());
     if (_build) _build(row, i);
   }
-  Layout::refresh();
 }
 
 // ---- scrolling ----

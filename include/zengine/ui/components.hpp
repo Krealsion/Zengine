@@ -308,7 +308,7 @@ public:
       : _how_many(std::move(how_many)), _build(std::move(build)) {}
 
 private:
-  void refresh() override;
+  void fit_rows() override;
   Live<int> _how_many;
   std::function<void(Layout&, int)> _build;
 };
