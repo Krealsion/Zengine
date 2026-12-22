@@ -182,8 +182,6 @@ void Interface::handle(const Input& raw, Input& left) {
   _buried.clear();
   _mouse = raw.mouse();
 
-  if (_focused && (!_focused->_shown || !_focused->_enabled)) _focused = nullptr;
-
   Component* telling = raw.mouse_over() ? at(_mouse, true) : nullptr;
   while (telling && !telling->_tooltip) telling = telling->_parent;
   if (telling != _telling) _telling = telling, _told_for = 0;
@@ -321,6 +319,9 @@ void Interface::lay_out(Vector2 size, double dt) {
   };
   if (_started) move_on(move_on, _root);
   _root.refresh();
+  // What cannot be seen or used has no keyboard. Asked here, where it is known what is shown now: a
+  // part may be given the keyboard in the same moment as it is shown.
+  if (_focused && (!is_seen(_focused) || !_focused->_enabled)) _focused = nullptr;
   _root.fit_space(size); // the root's space is the window's
   if (_root._shown) _root.place({0, 0, size.x, size.y});
 

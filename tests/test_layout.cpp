@@ -749,6 +749,46 @@ ZEN_TEST("a fold in a box that cannot be used stays as it is") {
   ZEN_CHECK(open);
 }
 
+ZEN_TEST("what is hidden with the box around it lets go of the keyboard, and its list is not drawn") {
+  Screen s;
+  bool open = true;
+  std::string words;
+  Choices choices{"low", "high"};
+  int chosen = 0;
+  auto& panel = s.root.add<Layout>().shown_when(&open);
+  auto& box = panel.add<TextBox>(&words).on_enter([&] { open = false; });
+  auto& list = panel.add<DropDown>(&choices, &chosen);
+  s.laid();
+  Hands h{s};
+  const auto typed = [](std::string t) { return Event{Event::Kind::Typed, 0, {}, std::move(t)}; };
+  box.focus();
+  h.frame({typed("hi")});
+  h.frame({key(Key::Enter)});
+  ZEN_CHECK(!box.focused() && !s.ui.wants_words());
+  h.raw.step(1.0 / 60, {key(Key::W), typed("w")});
+  Input left = h.raw;
+  s.ui.handle(h.raw, left);
+  ZEN_CHECK(left.pressed(Key::W)); // the game's again
+  ZEN_CHECK_SAME(words, std::string("hi"));
+
+  open = true;
+  s.laid();
+  const Vector2 on = list.box().center();
+  h.frame({at(Event::Kind::MouseMove, on), at(Event::Kind::MouseDown, on)});
+  h.frame({at(Event::Kind::MouseUp, on)});
+  const auto drawn = [&] {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::string out;
+    for (const Mark& m : read_ink(g.take_ink())) out += m.text + "\n";
+    return out;
+  };
+  ZEN_CHECK(drawn().find("high") != std::string::npos);
+  open = false;
+  s.laid();
+  ZEN_CHECK(drawn().find("high") == std::string::npos);
+}
+
 ZEN_TEST("a text box whose on_change shortens its words goes on from their end") {
   Screen s;
   std::string words = "abcdef";
