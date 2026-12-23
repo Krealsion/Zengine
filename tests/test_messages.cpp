@@ -27,6 +27,8 @@ constexpr const char* messages[] = {
     "zengine.Copy 1: words text",
     "zengine.Drive 1: what text, to int",
     "zengine.DropSave 1: slot text",
+    "zengine.File 1: name text, bytes bytes",
+    "zengine.Files 1: files [zengine.File 1]",
     "zengine.Held 1: kept bytes",
     "zengine.InputEvent 1: kind int, which int, x float, y float, text text",
     "zengine.Note 1: words text, trouble bool",
@@ -119,7 +121,7 @@ ZEN_TEST("a message that has been sent never changes: what it holds from now on 
   using namespace msg;
   const auto now = lines_of<Save, Remember, Begin, InputEvent, Step, Picture, WindowWish, WindowWays, Copy, PlaySound,
                             StopSound, DropSave, Note, WakeOn, Quit, Closing, Recall, Change, ShowBoxes, Watched, Drive,
-                            AssetsChanged, Held>();
+                            File, Files, AssetsChanged, Held>();
   const std::set<std::string> known(std::begin(messages), std::end(messages));
   for (const std::string& line : now) {
     const std::string name = line.substr(0, line.find(':') + 1);

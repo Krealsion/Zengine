@@ -222,6 +222,7 @@ void StageCore::begin(const msg::Begin& m) {
   _asset_folder = m.assets;
   _being_made = m.being_made;
   _assets = Assets(detail::path_of(m.assets));
+  if (_handed) _assets.hand(_handed);
   _saves.clear();
   for (const msg::Save& s : m.saves) {
     if (!s.slot.empty()) _saves[s.slot] = as_text(s.kept);
@@ -648,12 +649,21 @@ void StageCore::revive(std::string_view bytes) {
   k("width", _size.x);
   k("height", _size.y);
   _assets = Assets(detail::path_of(_asset_folder));
+  if (_handed) _assets.hand(_handed);
   _begun = true;
   become("Taking the game into its new code", *from);
 }
 
 void StageCore::assets_changed() {
   _assets.forget();
+  _still = 0;
+}
+
+void StageCore::files(const msg::Files& m) {
+  auto all = std::make_shared<std::map<std::string, std::string>>();
+  for (const msg::File& f : m.files) (*all)[f.name] = as_text(f.bytes);
+  _handed = std::move(all);
+  _assets.hand(_handed);
   _still = 0;
 }
 

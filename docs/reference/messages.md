@@ -32,6 +32,7 @@ roles and shapes.
 | `Change` | change one kept value, by its path from the top: `states/0/kept/ball/x` |
 | `ShowBoxes` | draw the edges of every component, or stop |
 | `AssetsChanged` | files in the assets folder changed |
+| `Files` | the files themselves, for a game that can read none, as one in Loom's box; before `Begin`, and again when they changed |
 | `Closing` | the program is about to end |
 
 The same `Step`s given to the same game always end in the same place. Replaying a run is nothing

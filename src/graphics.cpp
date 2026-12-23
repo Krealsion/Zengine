@@ -1,5 +1,7 @@
 #include <zengine/graphics.hpp>
 
+#include "files.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -306,7 +308,13 @@ Graphics::Scope Graphics::layer(int number) {
 
 Graphics::Scope Graphics::font(const std::string& name) {
   Scope scope(*this);
+  // Words are drawn in the font they were measured in. In Loom's box there are none of the machine's to measure
+  // with, so Basic is the one, and it is said so.
   _now.font = name;
+  if (detail::boxed && name.starts_with("machine:")) {
+    if (_assets) (void)_assets->font(name); // which says that Basic stands in for it
+    _now.font.clear();
+  }
   return scope;
 }
 

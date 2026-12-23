@@ -216,6 +216,20 @@ struct Drive {
   ZENGINE_SHAPE(Drive, "zengine.Drive", 1, ZEN_FIELDS(what, to));
 };
 
+/// One of a game's files, by its name in the assets folder.
+struct File {
+  std::string name;
+  loom::Bytes bytes; ///< all of it; of a picture its beginning, which says how big it is
+  ZENGINE_SHAPE(File, "zengine.File", 1, ZEN_FIELDS(name, bytes));
+};
+
+/// To a game that can read no file, as one in Loom's box: those it brings with it, said before its Begin, and again
+/// when they change or it was made anew. From then on it reads these and asks for no other.
+struct Files {
+  std::vector<File> files;
+  ZENGINE_SHAPE(Files, "zengine.Files", 1, ZEN_FIELDS(files));
+};
+
 /// To whoever holds files open: the game's assets changed on disk.
 struct AssetsChanged {
   ZENGINE_SHAPE(AssetsChanged, "zengine.AssetsChanged", 1);

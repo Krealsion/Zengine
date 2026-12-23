@@ -30,6 +30,9 @@ public:
   Assets() = default;
   explicit Assets(std::filesystem::path folder) : _folder(std::move(folder)) {}
 
+  /// The files themselves, by name, for a game that can read none: the folder is not looked in any more.
+  void hand(std::shared_ptr<const std::map<std::string, std::string>> files);
+
   /// The file's bytes, or nothing when there is no such file.
   std::optional<std::string> read(const std::string& name) const;
   /// The font with that name, read once and kept. A name that begins `machine:` asks for one of
@@ -48,6 +51,7 @@ public:
 
 private:
   std::filesystem::path _folder;
+  std::shared_ptr<const std::map<std::string, std::string>> _handed;
   std::map<std::string, std::shared_ptr<const Font>> _fonts;
   std::map<std::string, Vector2> _images;
   std::vector<std::string> _complaints;

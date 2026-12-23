@@ -32,6 +32,7 @@ public:
   void recall(std::string_view kept);
   void change(const std::string& path, std::string_view kept);
   void assets_changed();
+  void files(const msg::Files& files);
   void show_boxes(bool on) { _boxes = on; }
   void closing();
   void hear(const std::type_info& type, const void* message);
@@ -96,6 +97,7 @@ private:
   Input _raw, _input;
   Random _random;
   Assets _assets;
+  std::shared_ptr<const std::map<std::string, std::string>> _handed; ///< the files, when it was given them
   std::string _asset_folder;
   std::set<std::pair<std::string, std::uint32_t>> _says, _refused; ///< shapes; refused: said so once
   Vector2 _size{960, 600};
@@ -126,6 +128,7 @@ public:
     core().change(m.path, as_text(m.kept)), core().speak(mail);
   }
   void on(const msg::AssetsChanged&, loom::Mail&) { core().assets_changed(); }
+  void on(const msg::Files& m, loom::Mail&) { core().files(m); }
   void on(const msg::ShowBoxes& m, loom::Mail&) { core().show_boxes(m.on); }
   void on(const msg::Closing&, loom::Mail& mail) { core().closing(), core().speak(mail); }
 
@@ -135,7 +138,7 @@ private:
 
 template <class... Heard>
 using StageAccepts = loom::Accept<msg::Begin, msg::Step, msg::Recall, msg::Change, msg::AssetsChanged,
-                                  msg::ShowBoxes, msg::Closing, Heard...>;
+                                  msg::Files, msg::ShowBoxes, msg::Closing, Heard...>;
 template <class... Said>
 using StageEmits = loom::Emit<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound, msg::StopSound,
                               msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::WakeOn, msg::Quit, Said...>;

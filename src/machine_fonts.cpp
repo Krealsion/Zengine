@@ -4,6 +4,17 @@
 
 #include <zengine/font.hpp>
 
+#if defined(__wasm__)
+// In Loom's box there is no machine to look at: whoever asks for one of its fonts is told that there is none.
+namespace zen {
+std::shared_ptr<const Font> Font::on_machine(std::string_view) { return nullptr; }
+std::string Font::machine_file(std::string_view) { return {}; }
+std::vector<std::string> Font::machine_names() { return {}; }
+} // namespace zen
+#else
+
+#include "files.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -229,8 +240,7 @@ std::shared_ptr<const Font> Font::on_machine(std::string_view name) {
   if (!f) return nullptr;
   auto& kept = m.read[f->path];
   if (!kept) {
-    std::ifstream in(f->path, std::ios::binary);
-    if (in) kept = Font::from_bytes(std::string(std::istreambuf_iterator<char>(in), {}));
+    if (auto bytes = detail::file_bytes(f->path)) kept = Font::from_bytes(std::move(*bytes));
   }
   return kept;
 }
@@ -254,3 +264,5 @@ std::vector<std::string> Font::machine_names() {
 }
 
 } // namespace zen
+
+#endif

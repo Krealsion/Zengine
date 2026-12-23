@@ -1,6 +1,7 @@
 // The player: code that changes while a game runs, a run written down and done again, saves on
 // disk, what comes out of the mixer, and the game as it is handed to people.
 
+#include <handed.hpp>
 #include <main.hpp>
 #include <player.hpp>
 #include <shelf.hpp>
@@ -748,4 +749,39 @@ ZEN_TEST("a sound whose numbers are not numbers is refused in words") {
     }
   }
   SDL_Quit();
+}
+
+/// A game with a picture that is as big as its file says.
+class Bringing : public GameState {
+public:
+  Bringing() { root.add<Image>("ships/one.png"); }
+};
+
+ZEN_TEST("a game that can read no file is given those it brings, and lays itself out by them") {
+  const Folder folder;
+  fs::create_directories(folder.path / "ships");
+  const std::string png = write_png(Bitmap(37, 21));
+  std::ofstream(folder.path / "ships" / "one.png", std::ios::binary) << png;
+  std::ofstream(folder.path / "words.txt", std::ios::binary) << "ours";
+  std::ofstream(folder.path / "loud.wav", std::ios::binary) << "RIFF";
+  std::string left_out;
+  const msg::Files files = files_of(folder.path, 1000, &left_out);
+  std::string names;
+  for (const msg::File& f : files.files) names += f.name + ":" + std::to_string(f.bytes.size()) + " ";
+  ZEN_CHECK_SAME(names, "ships/one.png:" + std::to_string(std::min<std::size_t>(64, png.size())) + " words.txt:4 "); // the sound is whoever's plays it
+  ZEN_CHECK_SAME(left_out, std::string());
+  ZEN_CHECK(files_of(folder.path, 3, &left_out).files.empty() && left_out == "ships/one.png, words.txt");
+
+  Rehearsal<Bringing> game;
+  const auto wide = [&] {
+    for (const Mark& m : game.marks())
+      if (m.text == "ships/one.png") return m.box.width;
+    return -1.0;
+  };
+  ZEN_CHECK(wide() <= 0); // it looks in its folder, and has none
+  game.hears(files);
+  ZEN_CHECK_SAME(wide(), 37.0);
+  game.hears(msg::Begin{}); // told again what it does not carry with it: it still has them
+  game.step();
+  ZEN_CHECK_SAME(wide(), 37.0);
 }

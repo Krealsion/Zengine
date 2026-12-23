@@ -1,10 +1,21 @@
 #include <zengine/assets.hpp>
 #include <zengine/bitmap.hpp>
 
+#include "files.hpp"
+
+#if !defined(__wasm__)
 #include <fstream>
 #include <iterator>
+#endif
 
 namespace zen {
+
+std::optional<std::string> detail::file_bytes([[maybe_unused]] const std::filesystem::path& path) {
+#if !defined(__wasm__)
+  if (std::ifstream in(path, std::ios::binary); in) return std::string(std::istreambuf_iterator<char>(in), {});
+#endif
+  return std::nullopt;
+}
 
 std::filesystem::path detail::path_of(std::string_view name) {
   return std::u8string(name.begin(), name.end());
@@ -31,9 +42,12 @@ std::string detail::no_picture(const std::string& name, bool there) {
 }
 
 std::optional<std::string> Assets::read(const std::string& name) const {
-  std::ifstream in(_folder / detail::path_of(name), std::ios::binary);
-  if (name.empty() || !in) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), {});
+  if (name.empty()) return std::nullopt;
+  if (_handed) {
+    const auto at = _handed->find(name);
+    return at == _handed->end() ? std::nullopt : std::optional(at->second);
+  }
+  return detail::file_bytes(_folder / detail::path_of(name));
 }
 
 std::shared_ptr<const Font> Assets::font(const std::string& name) {
@@ -63,6 +77,12 @@ Vector2 Assets::image_size(const std::string& name) {
     }
   }
   return found->second;
+}
+
+void Assets::hand(std::shared_ptr<const std::map<std::string, std::string>> files) {
+  _handed = std::move(files);
+  forget();
+  _complaints.clear(); // what was missed before they came is there now, or is missed again
 }
 
 void Assets::forget() {
