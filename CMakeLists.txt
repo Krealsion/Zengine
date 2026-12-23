@@ -11,6 +11,12 @@ endif()
 
 include(cmake/ZengineCompiler.cmake)
 
+# Before Loom: what is in one program is all checked, or none of it.
+include(cmake/ZengineMemory.cmake)
+if(ZENGINE_ASAN)
+  zen_check_memory()
+endif()
+
 # What Zengine stands on.
 include(cmake/ZengineLoom.cmake)
 

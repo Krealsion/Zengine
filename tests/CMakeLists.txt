@@ -21,13 +21,25 @@ loom_weave_build_contract(live-away)
 add_library(live-early SHARED live/early_game.cpp)
 target_link_libraries(live-early PRIVATE zengine zengine-warnings)
 loom_weave_build_contract(live-early)
-zen_add_test(test-player test_player.cpp)
+zen_detail_test_program(test-player test_player.cpp)
 target_link_libraries(test-player PRIVATE zengine-player)
 target_compile_definitions(test-player PRIVATE
   "LIVE_1=\"$<TARGET_FILE:live-1>\"" "LIVE_2=\"$<TARGET_FILE:live-2>\"" "LIVE_3=\"$<TARGET_FILE:live-3>\""
   "LIVE_AWAY=\"$<TARGET_FILE:live-away>\"" "LIVE_EARLY=\"$<TARGET_FILE:live-early>\"" "PONG_CODE=\"$<TARGET_FILE:pong-code>\"" "PONG_SHIP=\"$<TARGET_FILE:pong-ship>\"")
 add_dependencies(test-player live-away live-early live-1 live-2 live-3 pong-code pong-ship)
 zen_detail_copy_sdl(test-player)
+if(ZENGINE_ASAN)
+  # Each case in a program of its own. Once one has unloaded a game's library, the checker itself
+  # trips over what went with it, and a later case is taken for the one at fault.
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS test_player.cpp)
+  file(STRINGS test_player.cpp cases REGEX "^ZEN_TEST" ENCODING UTF-8)
+  foreach(case IN LISTS cases)
+    string(REGEX REPLACE "^ZEN_TEST\\(\"(.*)\"\\).*$" "\\1" case "${case}")
+    add_test(NAME "test-player: ${case}" COMMAND test-player "${case}")
+  endforeach()
+else()
+  add_test(NAME test-player COMMAND test-player)
+endif()
 
 # The examples on the pages.
 include(../cmake/cut_examples.cmake)
@@ -55,6 +67,17 @@ endif()
 
 add_test(NAME check-compiler
   COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_compiler.cmake")
+
+# The memory check says how to get what it needs. Where it is on, it has to catch a program that
+# reads what was deleted: so a build that checks nothing is not taken for a clean one.
+add_test(NAME check-memory-refused
+  COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_memory.cmake")
+if(ZENGINE_ASAN)
+  add_executable(reads-what-is-gone reads_what_is_gone.cpp)
+  zen_detail_same_runtime(reads-what-is-gone)
+  add_test(NAME check-memory COMMAND reads-what-is-gone)
+  set_tests_properties(check-memory PROPERTIES PASS_REGULAR_EXPRESSION "heap-use-after-free")
+endif()
 
 # A game's files, in a folder made after the project was configured.
 add_test(NAME check-assets

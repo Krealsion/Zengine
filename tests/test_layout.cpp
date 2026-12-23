@@ -149,7 +149,9 @@ ZEN_TEST("a layout deep and wide is laid out quickly") {
   for (int i = 0; i < 10; ++i) s.laid(4000, 3000);
   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / 10;
   std::printf("    %.2f ms for 4096 words\n", ms);
+#ifndef __SANITIZE_ADDRESS__ // checked code is many times slower, and says nothing of this
   ZEN_CHECK(ms < 200);
+#endif
 }
 
 ZEN_TEST("a layout is arranged by the space its parent gives it, not by the window") {

@@ -15,10 +15,11 @@ zen_add_test(test-starter ../starter/test.cpp)
 foreach(example IN ITEMS settings controls garden riddles)
   zen_add_test(test-${example} test_${example}.cpp)
   # The program as a person starts it, with its code loaded from its library, and no window. What a
-  # game throws, and what cannot be loaded or read, is said in these words.
+  # game throws, what cannot be loaded or read, and what the memory check finds, is said in these
+  # words.
   add_test(NAME run-${example} COMMAND ${example} --headless --after 1)
-  set_tests_properties(run-${example} PROPERTIES
-    FAIL_REGULAR_EXPRESSION "In [A-Z];Drawing [A-Z];Starting the game;could not;threw")
+  set_tests_properties(run-${example} PROPERTIES FAIL_REGULAR_EXPRESSION
+    "In [A-Z];Drawing [A-Z];Starting the game;could not;threw;AddressSanitizer")
 endforeach()
 # The two sides really spoke: these words are logged when the riddler's message arrives.
 set_tests_properties(run-riddles PROPERTIES PASS_REGULAR_EXPRESSION "Riddle 1 came")

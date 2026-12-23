@@ -52,6 +52,24 @@ The first configure fetches Loom at the commit in
 One test program takes words, and runs the tests whose names hold one of them:
 `.\build\tests\Release\test-stage.exe save`.
 
+Some mistakes with memory, such as reading what was just deleted, may well pass every test. When
+your change is about what lives how long, or takes something out while it is in use, run the tests
+once more with memory checked, in a build of its own. A test then ends at the first such mistake,
+and says where:
+
+```powershell
+cmake -S . -B build-asan -DZENGINE_ASAN=ON
+```
+```powershell
+cmake --build build-asan --config Release --parallel
+```
+```powershell
+ctest --test-dir build-asan -C Release --output-on-failure
+```
+
+It needs AddressSanitizer, which Visual Studio's installer has under Individual components. The
+cases of `test-player` are tests of their own there.
+
 Every test runs on your own machine, and nothing runs them for you after a push. So say in the pull
 request what you ran, at which commit, and with which compiler. A green says that nothing
 complained: look too at whether the test that matters was among those that ran.

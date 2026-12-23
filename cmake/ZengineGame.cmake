@@ -127,12 +127,16 @@ endfunction()
 # A program of ZEN_TESTs, run by ctest. A test of a game includes the game's .cpp file: in a test
 # ZEN_GAME makes nothing, and the test plays the states itself with a zen::Rehearsal.
 function(zen_add_test name)
+  zen_detail_test_program(${name} ${ARGN})
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+function(zen_detail_test_program name)
   add_executable(${name} ${ARGN})
   target_link_libraries(${name} PRIVATE zengine-testing zengine-warnings)
   target_compile_definitions(${name} PRIVATE ZENGINE_IN_TEST)
   zen_detail_same_runtime(${name})
   zen_detail_utf8_names(${name})
-  add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
 # Every part of a game has to be built for the same C++ runtime as Loom, wherever in a project the

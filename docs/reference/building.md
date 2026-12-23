@@ -2,9 +2,10 @@
 
 ## Summary
 
-The CMake functions that make a game, a weave and a test, the options Zengine's own build takes, and
-everything a game's program can be told on the command line. The functions are in
-[`cmake/ZengineGame.cmake`](../../cmake/ZengineGame.cmake).
+The CMake functions that make a game, a weave and a test, the one that has memory checked, the
+options Zengine's own build takes, and everything a game's program can be told on the command line.
+The functions are in [`cmake/ZengineGame.cmake`](../../cmake/ZengineGame.cmake) and
+[`cmake/ZengineMemory.cmake`](../../cmake/ZengineMemory.cmake).
 
 ## In a project of your own
 
@@ -46,12 +47,30 @@ zen_add_test(<name> <sources...>)
 makes a program of [tests](testing.md), and adds it to CTest under the same name. Call
 `enable_testing()` once before it, at the top of the project.
 
+### zen_check_memory
+
+```cmake
+zen_check_memory()
+```
+
+has everything that is added after it, in this folder and those below, built with AddressSanitizer:
+a program ends at its first wrong use of memory, and says where. `ZENGINE_ASAN` does it for Zengine
+and its Loom. The rest of a program has to go along, as the linker refuses a mixture (`LNK2038`), so
+say this after Zengine and before your first game:
+
+```cmake
+if(ZENGINE_ASAN)
+  zen_check_memory()
+endif()
+```
+
 ## Zengine's own options
 
 | Option | What it does |
 |---|---|
 | `ZENGINE_LOOM_DIR` | the folder with Loom's source, used as it stands. Empty, Loom is fetched from GitHub at the commit [`cmake/ZengineLoom.cmake`](../../cmake/ZengineLoom.cmake) names |
 | `ZENGINE_ANY_COMPILER` | `ON` tries a compiler Zengine has not been built with, such as Visual Studio 2022's, which is refused otherwise |
+| `ZENGINE_ASAN` | `ON` has memory checked in Zengine, its Loom and its tests, by AddressSanitizer. Use [a build folder of its own](../../CONTRIBUTING.md#build-and-test); in your own project, see [`zen_check_memory`](#zen_check_memory) |
 | `ZENGINE_TESTS` | adds Zengine's own tests to a project that has Zengine inside it. Off unless asked; a clone built by itself always has them |
 
 Zengine carries SDL3 for Windows. On another system it looks for an installed SDL3 with
