@@ -163,9 +163,24 @@ function(zen_detail_copy_licences name)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ZENGINE_DIR}/third_party/SDL3/LICENSE.txt" "${to}/third_party/SDL3")
 endfunction()
 
+# SDL's library, beside each program that needs it. The programs of one folder are built side by
+# side, and of several copies to one place at once some fail. So a folder has one target that puts
+# it there, and its programs wait for that one.
 function(zen_detail_copy_sdl name)
   if(WIN32)
-    add_custom_command(TARGET ${name} POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:${name}>)
+    get_target_property(folder ${name} RUNTIME_OUTPUT_DIRECTORY)
+    if(NOT folder)
+      set(folder "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+    string(SHA1 of_folder "${folder}")
+    string(SUBSTRING "${of_folder}" 0 8 of_folder)
+    if(NOT TARGET zengine-sdl-${of_folder})
+      set(to "$<TARGET_FILE_DIR:${name}>")
+      add_custom_target(zengine-sdl-${of_folder}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${to}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:SDL3::SDL3> "${to}"
+        COMMENT "" VERBATIM)
+    endif()
+    add_dependencies(${name} zengine-sdl-${of_folder})
   endif()
 endfunction()
