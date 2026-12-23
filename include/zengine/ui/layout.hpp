@@ -203,6 +203,10 @@ public:
   }
   /// Rows built beyond those seen, above and below. 4 until told.
   VirtualList& overscan(int rows) { return _overscan = std::max(0, rows), *this; }
+  /// Called with a row's index each time a built row is let go: when it is scrolled well out of
+  /// view, when the list is shorter than its index, and when it was taken out by itself or by
+  /// `clear`. The item may still be there, and its row may be built again. It is called in the next
+  /// picture in which the list is shown, once the row is gone; not when the list itself goes.
   VirtualList& on_dropped(std::function<void(int index)> what) {
     return _dropped = std::move(what), *this;
   }
