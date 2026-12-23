@@ -145,6 +145,7 @@ public:
     if (input.pressed(Key::R)) replace<Attempt>().games = games + 1;
     if (input.pressed(Key::G)) go_to<Attempt>().games = games + 1;
     if (input.pressed(Key::N)) replace<Attempt>(), games = 50;
+    if (input.pressed(Key::B)) replace<Attempt>().best = 7; // and leave() has another
   }
   void leave() override { best = std::max(best, score); }
 };
@@ -519,6 +520,18 @@ ZEN_TEST("what a state remembers as it is left is there for the next of its kind
   g.press(Key::P);
   g.press(Key::N);
   ZEN_CHECK_SAME(g.state<Attempt>()->games, 50); // changed in the same update, after the next was made
+}
+
+ZEN_TEST("what is set on the state that takes over holds over what the old one sets as it leaves") {
+  Rehearsal<Hall> g;
+  g.press(Key::P);
+  g.step(50);
+  ZEN_CHECK(g.state<Attempt>()->score > 7);
+  g.press(Key::B);
+  ZEN_CHECK_SAME(g.state<Attempt>()->best, 7);
+  g.step(130); // it is noted
+  g.press(Key::M);
+  ZEN_CHECK(!g.state<Attempt>());
 }
 
 ZEN_TEST("a save has to have a name") {

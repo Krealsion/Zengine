@@ -83,8 +83,7 @@ void GameState::exit() { _stage._over = true; }
 GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
   std::unique_ptr<GameState> made = _stage.make(kind, &theme);
   GameState& out = *made;
-  const Kept* told = _stage._memory.find(kind.name);
-  _stage._moves.push_back({how, this, std::move(made), told ? *told : Kept{}});
+  _stage._moves.push_back({how, this, std::move(made), StageCore::remembered_by(out)});
   return out;
 }
 
@@ -241,14 +240,15 @@ void StageCore::drop_top(std::vector<std::unique_ptr<GameState>>& gone) {
 }
 
 void StageCore::catch_up(const Move& move) {
-  // It was made before the one it follows had left. Only what is new since: the rest may have been
-  // set on it by the state that made it.
+  // It was made before the one it follows had left. What was set on it since then holds: the state
+  // that takes over has the last word, and only the rest comes from the one that left.
   const Kept* now = _memory.find(move.to->_kind->name);
   if (!now || !now->map()) return;
+  const Kept own = remembered_by(*move.to);
   Kept fresh(Kept::Map{});
   for (const auto& [name, value] : *now->map()) {
-    const Kept* before = move.told.find(name);
-    if (!before || *before != value) fresh[name] = value;
+    const Kept *is = own.find(name), *was = move.made.find(name);
+    if (is && was && *is == *was) fresh[name] = value;
   }
   Keeper k = Keeper::loading(fresh);
   move.to->_kind->remember(*move.to, k);
@@ -440,12 +440,17 @@ void StageCore::draw_trouble(Graphics& g) const {
 
 // ---- what is kept ----
 
+Kept StageCore::remembered_by(GameState& state) {
+  Kept out(Kept::Map{});
+  Keeper k = Keeper::saving(out);
+  state._kind->remember(state, k);
+  return out;
+}
+
 Kept StageCore::memory() const {
   Kept out = _memory;
   for (const auto& s : _stack) {
-    Kept own(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    s->_kind->remember(*s, k);
+    Kept own = remembered_by(*s);
     if (!own.map()->empty()) out[s->_kind->name] = std::move(own);
   }
   return out;

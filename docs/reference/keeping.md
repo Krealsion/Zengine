@@ -25,8 +25,9 @@ away has had its `leave()`, before a save is loaded, and when the game is closed
 step back take it along whole: also what belongs to a state that is not on the stack then.
 
 A state that `replace` or `go_to` puts in the place of one of its own type is made before that one
-leaves. What the old one still changes, in that update or in its `leave()`, is told to the new one
-before its `start()`, also over what was set on it. The rest of what was set on it stays.
+leaves, and has the last word. What was set on the new one stays, as in `replace<Run>().best = 0`;
+the rest is what the old one had in the end, with what it changed in its `leave()`. Then comes the
+new one's `start()`, which may change any of it.
 
 ## What can be kept
 

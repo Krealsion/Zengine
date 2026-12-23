@@ -56,14 +56,15 @@ private:
     detail::Going how;
     GameState* from;
     std::unique_ptr<GameState> to; ///< null to pop
-    Kept told; ///< what was remembered of its kind when `to` was made, and it was told
+    Kept made; ///< what `to` remembered when it was made, before anything was set on it
   };
 
   /// `theme` is what it begins with; when null, that of the state it will stand on.
   std::unique_ptr<GameState> make(const detail::StateKind& kind, const Theme* theme = nullptr);
   void settle_moves();
   void drop_top(std::vector<std::unique_ptr<GameState>>& gone);
-  /// Tell the state a move puts in place what was remembered of its kind since it was made.
+  /// Tell the state a move puts in place what is remembered of its kind now, but for what was set
+  /// on it.
   void catch_up(const Move& move);
   void update_once(double dt);
   void lay_out(double dt);
@@ -76,6 +77,8 @@ private:
   void note_remembered();
   /// What is remembered, with what the states on the stack have now.
   Kept memory() const;
+  /// What a state remembers now, by its members' names.
+  static Kept remembered_by(GameState& state);
   template <class F>
   void guarded(const char* doing, F&& what);
   GameState* under(const GameState* s) const;
