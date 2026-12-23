@@ -364,7 +364,7 @@ private:
   static Component& base(Component& c) { return c; }
 
   virtual void attach(Interface* to) { _interface = to; }
-  virtual void place(const Rectangle& box) { _box = box; }
+  virtual void place(const Rectangle& box) { _box = box, _placed = true; }
   /// Choose its look again for the space its parent has for it now.
   void fit_space(Vector2 space);
   virtual void draw_all(Graphics& g);
@@ -413,6 +413,7 @@ private:
 
   // As of the last refresh and the last time it was laid out.
   bool _shown = true, _enabled = true, _hovered = false;
+  bool _placed = false; ///< it has had a place since it was made
   Color _background_now = colors::clear, _border_now = colors::clear;
   double _solid_now = 1;
   Vector2 _nudge_now;

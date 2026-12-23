@@ -312,13 +312,15 @@ void Interface::lay_out(Vector2 size, double dt) {
   _size = size;
   const auto move_on = [dt](auto& self, Component& c) -> void {
     if (!c._shown) return;
-    c.update(dt);
+    if (c._placed) c.update(dt); // it may ask where it is
     if (auto* layout = dynamic_cast<Layout*>(&c)) {
       for (std::size_t i = 0; i < layout->_children.size(); ++i) self(self, *layout->_children[i]);
     }
   };
-  if (_started) move_on(move_on, _root);
+  // What is shown, and which rows there are, is worked out before anything moves on: a part that is
+  // hidden now, or a row that is gone, is asked for nothing more, as what it is about may be gone.
   _root.refresh();
+  if (_started) move_on(move_on, _root);
   // What cannot be seen or used has no keyboard. Asked here, where it is known what is shown now: a
   // part may be given the keyboard in the same moment as it is shown.
   if (_focused && (!is_seen(_focused) || !_focused->_enabled)) _focused = nullptr;

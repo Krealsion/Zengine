@@ -836,6 +836,52 @@ ZEN_TEST("a list that is hidden is not asked how long it is, and has the rows it
   ZEN_CHECK(all.box().height > 0 && seen.box().height == 40);
 }
 
+ZEN_TEST("a part moves on from the picture after the one it is first placed in, however small it is") {
+  struct Grows : Component {
+    int moved = 0;
+    double tall = 0;
+    double fit_width(double) override { return tall; }
+    double fit_height(double) override { return tall; }
+    void update(double) override { ++moved, tall += 5; }
+    void draw(Graphics&) override {}
+  };
+  Screen s;
+  auto& grows = s.root.add<Grows>();
+  s.laid();
+  ZEN_CHECK_SAME(grows.moved, 0);
+  s.laid().laid();
+  ZEN_CHECK_SAME(grows.moved, 2);
+  auto& late = s.root.add<Grows>(); // made while the interface runs
+  s.laid();
+  ZEN_CHECK_SAME(late.moved, 0);
+  s.laid();
+  ZEN_CHECK_SAME(late.moved, 1);
+}
+
+ZEN_TEST("a part is not asked for its value any more in the picture it is hidden in") {
+  Screen s;
+  bool there = true, ticked = false;
+  std::string words = "abcdef";
+  auto& panel = s.root.add<Layout>().shown_when(&there);
+  auto& box = panel.add<TextBox>(&words);
+  panel.add<CheckBox>("", &ticked);
+  s.laid();
+  Hands h{s};
+  box.focus();
+  h.keys({Key::End});
+  // What stands there now is not theirs to see: it stands for a value that is gone.
+  there = false, words = "", ticked = true;
+  s.ui.lay_out({400, 300}, 0.1); // long enough for a tick to fade in
+  there = true, words = "abcdef", ticked = false;
+  s.ui.lay_out({400, 300}, 0);
+  Graphics g({400, 300}, &s.assets);
+  s.ui.draw(g);
+  for (const Mark& m : read_ink(g.take_ink())) ZEN_CHECK(m.kind != Mark::Kind::Line && m.kind != Mark::Kind::Shape);
+  box.focus();
+  h.frame({Event{Event::Kind::Typed, 0, {}, "x"}});
+  ZEN_CHECK_SAME(words, std::string("abcdefx"));
+}
+
 ZEN_TEST("words that change under a caret or a choice leave neither in the middle of a character") {
   Screen s;
   std::string words;
