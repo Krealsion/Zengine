@@ -896,6 +896,83 @@ ZEN_TEST("a long list that is cleared, or whose row takes itself out, builds its
   ZEN_CHECK(list.find("0") && list.find("0")->words() == "new 0");
 }
 
+ZEN_TEST("a row that takes itself out leaves a row for each thing there is, in order") {
+  Screen s;
+  std::vector<std::string> things{"a", "b", "c"};
+  int read_past = 0;
+  auto& list = s.root.add<Repeat>([&] { return things.size(); }, [&](Layout& row, int i) {
+    row.name(std::to_string(i));
+    row.add<Button>([&, i] {
+         const bool there = std::size_t(i) < things.size();
+         read_past += !there;
+         return there ? things[std::size_t(i)] : std::string("nothing");
+       })
+        .on_click([&, i] {
+          things.erase(things.begin() + i);
+          row.remove();
+        });
+  });
+  s.laid();
+  const auto rows = [&] {
+    std::string out;
+    double below = -1;
+    for (std::size_t i = 0; i < list.count(); ++i) {
+      auto& row = static_cast<Layout&>(list.child(i));
+      ZEN_CHECK(row.box().y > below);
+      below = row.box().y;
+      out += row.name() + row.child(0).words() + " ";
+    }
+    return out;
+  };
+  const Component* first = &list.child(0);
+  Hands h{s};
+  const Vector2 on = list.child(1).box().center();
+  h.frame({at(Event::Kind::MouseMove, on), at(Event::Kind::MouseDown, on)});
+  h.frame({at(Event::Kind::MouseUp, on)}); // out while its own click is answered
+  ZEN_CHECK_SAME(rows(), std::string("0a 1c "));
+  ZEN_CHECK(&list.child(0) == first); // which nothing happened to
+  things = {"a", "b", "c", "d"};
+  s.laid();
+  ZEN_CHECK_SAME(rows(), std::string("0a 1b 2c 3d "));
+  // Taken out while the list is as long as it was: each is built again where it stood.
+  list.child(2).remove(), list.child(0).remove();
+  s.laid();
+  ZEN_CHECK_SAME(rows(), std::string("0a 1b 2c 3d "));
+  list.child(3).remove(), things.pop_back();
+  s.laid();
+  ZEN_CHECK_SAME(rows(), std::string("0a 1b 2c "));
+  list.clear();
+  ZEN_CHECK_SAME(list.count(), std::size_t(0));
+  s.laid();
+  ZEN_CHECK_SAME(rows(), std::string("0a 1b 2c "));
+  ZEN_CHECK_SAME(read_past, 0);
+}
+
+ZEN_TEST("what is added to a Repeat beside its rows is not a row, and stays") {
+  Screen s;
+  int many = 2;
+  auto& list = s.root.add<Repeat>(&many, [](Layout& row, int i) { row.add<Text>("{}", i); });
+  list.add<Text>("head");
+  s.laid();
+  list.add<Text>("foot");
+  const auto all = [&] {
+    s.laid();
+    std::string out;
+    for (std::size_t i = 0; i < list.count(); ++i) {
+      const auto* row = dynamic_cast<Layout*>(&list.child(i));
+      out += (row ? row->child(0) : list.child(i)).words() + " ";
+    }
+    return out;
+  };
+  ZEN_CHECK_SAME(all(), std::string("head 0 1 foot "));
+  many = 3;
+  ZEN_CHECK_SAME(all(), std::string("head 0 1 2 foot "));
+  list.child(1).remove();
+  ZEN_CHECK_SAME(all(), std::string("head 0 1 2 foot "));
+  many = 1;
+  ZEN_CHECK_SAME(all(), std::string("head 0 foot "));
+}
+
 ZEN_TEST("a list that is hidden is not asked how long it is, and has the rows it needs when it is back") {
   Screen s;
   bool there = true;

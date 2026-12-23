@@ -691,14 +691,33 @@ void VirtualList::place(const Rectangle& b) {
     place_child(*row, {in.x, in.y + i * (_row + _spacing), in.width, _row});
 }
 
+std::unique_ptr<Component> Repeat::release(Component& child) {
+  const auto row = std::find(_rows.begin(), _rows.end(), &child);
+  if (row != _rows.end()) *row = nullptr;
+  return Layout::release(child);
+}
+
 void Repeat::fit_rows() {
-  const int wanted = std::max(0, _how_many.get());
-  while (int(count()) > wanted) child(count() - 1).remove();
-  while (int(count()) < wanted) {
-    const int i = int(count());
-    Layout& row = add<Layout>();
+  const auto wanted = std::size_t(std::max(0, _how_many.get()));
+  for (; _rows.size() > wanted; _rows.pop_back())
+    if (_rows.back()) _rows.back()->remove();
+  _rows.resize(wanted);
+  for (std::size_t i = 0; i < wanted; ++i) {
+    if (_rows[i]) continue;
+    // Right after the row before it, or before the next there is: something else may stand around
+    // the rows. Looked for from the end, where a list that grows has it at once.
+    const bool after = i > 0 && _rows[i - 1];
+    const Component* beside = after ? _rows[i - 1] : nullptr;
+    for (std::size_t next = i + 1; !beside && next < wanted; ++next) beside = _rows[next];
+    std::size_t at = _children.size();
+    while (beside && _children[at - 1].get() != beside) --at;
+    if (beside && !after) --at;
+    auto made = std::make_unique<Layout>();
+    Layout& row = *made;
+    _rows[i] = &row; // before it is built, which may take it out
+    insert(at, std::move(made));
     row.width(fill());
-    if (_build) _build(row, i);
+    if (_build) _build(row, int(i));
   }
 }
 

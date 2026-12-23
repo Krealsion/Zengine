@@ -302,6 +302,12 @@ protected:
 ///
 /// Rows are made when the list grows and taken out when it shrinks. A row is told its place in
 /// the list and not which thing is there, so it should look the thing up each time, as above.
+///
+/// So there is always one row for each place in the list, in order. A row that is taken out, by
+/// itself or by `clear`, is built again where it was in the next picture, while the list still has
+/// its place: a row whose button erases its thing may call `row.remove()` or leave it, and it is
+/// the last place that goes. What else is added to a Repeat is not a row, and stays until it is
+/// taken out.
 class Repeat : public Layout {
 public:
   Repeat(Live<int> how_many, std::function<void(Layout& row, int index)> build)
@@ -309,8 +315,10 @@ public:
 
 private:
   void fit_rows() override;
+  std::unique_ptr<Component> release(Component& child) override;
   Live<int> _how_many;
   std::function<void(Layout&, int)> _build;
+  std::vector<Component*> _rows; ///< by place; null for one that was taken out since
 };
 
 /// A group of parts under a heading that folds them away: click the heading (a triangle and its
