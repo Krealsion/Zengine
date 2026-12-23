@@ -789,6 +789,85 @@ ZEN_TEST("what is hidden with the box around it lets go of the keyboard, and its
   ZEN_CHECK(drawn().find("high") == std::string::npos);
 }
 
+ZEN_TEST("a part hidden or made unusable while held is let go, and the press is nobody else's") {
+  struct Handle : Component {
+    std::string told;
+    void on_press(Vector2) override { told += 'p'; }
+    void on_drag(Vector2) override { told += 'd'; }
+    void on_release(Vector2) override { told += 'r'; }
+    void on_clicked() override { told += 'c'; }
+    bool covers() const override { return true; }
+  };
+  const Vector2 from{20, 10}, to{80, 10};
+  enum { Itself, Around, Unusable };
+  for (const int how : {Itself, Around, Unusable}) {
+    Screen s;
+    bool gone = false;
+    double value = 0;
+    int below = 0;
+    s.root.stacked();
+    s.root.add<Space>().size(100, 60).on_click([&] { ++below; });
+    auto& box = s.root.add<Layout>().shown_when([&] { return how != Around || !gone; });
+    const auto part = [&](Component& c) {
+      c.size(100, 30).shown_when([&] { return how != Itself || !gone; });
+      c.enabled_when([&] { return how != Unusable || !gone; });
+    };
+    auto& slider = box.add<Slider>(&value, 0, 100);
+    auto& handle = box.add<Handle>();
+    part(slider), part(handle);
+    s.laid();
+    Input raw, game; // the game's own, which goes without what the parts use from frame to frame
+    const auto frame = [&](std::vector<Event> events) {
+      raw.step(1.0 / 60, events), game.step(1.0 / 60, events);
+      s.ui.handle(raw, game);
+      s.laid();
+    };
+    for (Component* c : {static_cast<Component*>(&slider), static_cast<Component*>(&handle)}) {
+      const Vector2 down{0, c->box().y};
+      frame({at(Event::Kind::MouseMove, from + down), at(Event::Kind::MouseDown, from + down)});
+      ZEN_CHECK(c->held());
+      const double was = value;
+      gone = true;
+      frame({});
+      ZEN_CHECK(!c->held());
+      frame({at(Event::Kind::MouseMove, to + down)});
+      ZEN_CHECK_SAME(value, was);
+      ZEN_CHECK(!game.held(Mouse::Left));
+      gone = false; // back before the button is let go, it is still not held
+      frame({});
+      frame({at(Event::Kind::MouseMove, from + down)});
+      gone = true;
+      frame({});
+      frame({at(Event::Kind::MouseUp, from + down)});
+      ZEN_CHECK(!game.released(Mouse::Left));
+      ZEN_CHECK_SAME(value, was);
+      gone = false;
+      frame({});
+    }
+    ZEN_CHECK_SAME(handle.told, std::string("pd")); // the frame in which it went, and no more
+    ZEN_CHECK_SAME(below, 0);
+  }
+}
+
+ZEN_TEST("a scroll hidden while its bar is dragged glides again when it is back") {
+  Screen s;
+  bool there = true;
+  auto& scroll = s.root.add<ScrollView>().size(200, 100).shown_when(&there);
+  auto& tall = scroll.add<Space>().size(20, 1000);
+  s.laid();
+  Hands h{s};
+  const Vector2 on{195, 5};
+  h.frame({at(Event::Kind::MouseMove, on), at(Event::Kind::MouseDown, on)});
+  there = false;
+  h.frame({});
+  h.frame({at(Event::Kind::MouseUp, on)});
+  there = true;
+  h.frame({});
+  scroll.scroll_to({0, 500});
+  h.frame({});
+  ZEN_CHECK(tall.box().y < 0 && tall.box().y > -400); // on its way, and not there at once
+}
+
 ZEN_TEST("a long list that is cleared, or whose row takes itself out, builds its rows again") {
   Screen s;
   int many = 5;

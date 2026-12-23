@@ -733,7 +733,7 @@ void ScrollView::place(const Rectangle& b) {
 
 void ScrollView::update(double dt) {
   // Most of the way there in a tenth of a second, whatever the frame rate.
-  const double t = _dragging ? 1 : 1 - std::exp(-dt * 24);
+  const double t = dragging() ? 1 : 1 - std::exp(-dt * 24);
   _offset = lerp(_offset, _target, t);
   if (_offset.distance_to(_target) < 0.5) _offset = _target;
 }
@@ -790,7 +790,7 @@ void ScrollView::draw_over(Graphics& g) {
   for (const bool across : {false, true}) {
     const Rectangle b = bar(across);
     if (!b.empty())
-      g.fill_rectangle(b.grown(-2), theme().faint.faded(_dragging ? 0.9 : hovered() ? 0.6 : 0.35),
+      g.fill_rectangle(b.grown(-2), theme().faint.faded(dragging() ? 0.9 : hovered() ? 0.6 : 0.35),
                        bar_width);
   }
 }

@@ -293,7 +293,7 @@ public:
   bool enabled() const { return _enabled; }
   /// The mouse is on it, or on something in it.
   bool hovered() const { return _hovered; }
-  /// The mouse went down on it and has not been let go.
+  /// The mouse went down on it and has not been let go, and it could be seen and used all along.
   bool held() const;
   bool focused() const;
   Layout* parent() const { return _parent; }
@@ -317,7 +317,9 @@ protected:
   virtual double fit_width(double widest) { return (void)widest, 0; }
   virtual double fit_height(double width) { return (void)width, 0; }
 
-  /// The mouse goes down on it at `at`, moves while held, and is let go.
+  /// The mouse goes down on it at `at`, moves while held, and is let go. Once it is hidden or
+  /// cannot be used it is no longer held, and hears nothing more of that press, not even
+  /// on_release: what lasts as long as the press asks held().
   virtual void on_press(Vector2 at) { (void)at; }
   virtual void on_drag(Vector2 at) { (void)at; }
   virtual void on_release(Vector2 at) { (void)at; }

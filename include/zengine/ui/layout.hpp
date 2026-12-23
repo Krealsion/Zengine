@@ -178,7 +178,9 @@ private:
 
   Vector2 _offset, _target, _content;
   bool _sideways;
-  int _dragging = 0; ///< 1 down, 2 across
+  /// Which bar the mouse has hold of. It may be let go without being told, if it is hidden.
+  bool dragging() const { return _dragging && held(); }
+  int _dragging = 0; ///< 1 down, 2 across, as of the last press
   double _grabbed = 0;
 };
 

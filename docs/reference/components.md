@@ -185,7 +185,7 @@ private:
 | `fit_width(widest)`, `fit_height(width)` | how big it wants to be, when it is told no size |
 | `refresh()` | read live values again; call `Component::refresh()` first |
 | `covers()` | true, and a click on it is its own and not the game's |
-| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is |
+| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is; one hidden or made unusable while `held()` hears no more of that press, `on_release` included |
 | `on_clicked()` | a click, by the mouse or a key |
 | `takes_focus()`, `focus_on_click()`, `on_keys(input)` | the keyboard; return true from `on_keys` to keep the keys from everything else |
 | `takes_words()` | true, and the window hands over typed words while it has the keyboard; read them in `on_keys` from `input.typed()` |
