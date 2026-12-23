@@ -49,6 +49,9 @@ public:
   const std::string& trouble() const { return _trouble; }
   Kept kept() const;
 
+  /// The game's waker, and the player told of it, once.
+  Waker waker();
+
 private:
   friend class GameState;
   using Words = std::function<void(loom::Mail&)>;
@@ -103,8 +106,9 @@ private:
   msg::WindowWays _ways_sent;
   std::optional<std::string> _to_load;
   std::string _trouble;
+  std::shared_ptr<detail::Bell> _bell; ///< null until a waker is asked for
   bool _being_made = true;
-  std::int64_t _still = 0; ///< frames since the player last did something
+  std::int64_t _still = 0; ///< frames since the player last did something, or the game was woken
   int _since_remembered = 0;
   bool _begun = false, _over = false, _boxes = false;
 };
@@ -134,7 +138,7 @@ using StageAccepts = loom::Accept<msg::Begin, msg::Step, msg::Recall, msg::Chang
                                   msg::ShowBoxes, msg::Closing, Heard...>;
 template <class... Said>
 using StageEmits = loom::Emit<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound, msg::StopSound,
-                              msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::Quit, Said...>;
+                              msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::WakeOn, msg::Quit, Said...>;
 
 template <class First>
 Window window_of() {

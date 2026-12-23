@@ -1,3 +1,5 @@
+#include "waker.hpp"
+
 #include <zengine/stage.hpp>
 #include <zengine/words.hpp>
 
@@ -149,7 +151,17 @@ void GameState::complain(std::string words) {
   });
 }
 
+Waker GameState::waker() { return _stage.waker(); }
+
 // ---- stage ----
+
+Waker StageCore::waker() {
+  if (!_bell) {
+    _bell = std::make_shared<detail::Bell>();
+    _words.push_back([event = _bell->handle()](loom::Mail& mail) { mail.send_to_role(role::conductor, msg::WakeOn{event}); });
+  }
+  return Waker(_bell);
+}
 
 StageCore::~StageCore() {
   const Entered entered(this);
@@ -329,7 +341,8 @@ void StageCore::step(const msg::Step& m) {
   const double moved_on = m.times > 0 ? m.dt : 0;
   _raw.step(moved_on, events);
   _input.step(moved_on, events);
-  _still = events.empty() ? _still + 1 : 0;
+  const bool woken = _bell && _bell->rung();
+  _still = events.empty() && !woken ? _still + 1 : 0;
 
   if (_trouble.empty() && !_stack.empty() && !_over) {
     const auto doing = [&] { return "In " + top()->_kind->name; };

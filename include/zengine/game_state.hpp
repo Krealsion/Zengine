@@ -24,6 +24,7 @@
 #include <zengine/sound.hpp>
 #include <zengine/timer.hpp>
 #include <zengine/ui/interface.hpp>
+#include <zengine/waker.hpp>
 #include <zengine/words.hpp>
 
 #include <concepts>
@@ -216,6 +217,11 @@ public:
   }
 
 protected:
+  // ---- threads of its own ----
+  /// For a thread that waits for something from outside: it calls `wake()` when that has come, and
+  /// the game, also one at rest, takes an update in which to look. On Windows, as the hotkey.
+  Waker waker();
+
   // ---- while making it ----
   /// Write a line to the workbench and the console.
   template <class... Args>

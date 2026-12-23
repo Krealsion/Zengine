@@ -31,7 +31,7 @@ namespace detail {
 class Audience : public loom::WeaveBase<
                      Audience, msg::Held,
                      loom::Accept<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound,
-                                  msg::StopSound, msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::Quit>,
+                                  msg::StopSound, msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::WakeOn, msg::Quit>,
                      loom::Emit<msg::Begin, msg::Step, msg::Recall, msg::Change, msg::Closing>> {
 public:
   void on(const msg::Picture& m, loom::Mail&) { picture = m, ++pictures; }
@@ -44,6 +44,7 @@ public:
   void on(const msg::DropSave& m, loom::Mail&) { saves.erase(m.slot); }
   void on(const msg::Remember& m, loom::Mail&) { remembered = m.kept; }
   void on(const msg::Note& m, loom::Mail&) { notes.push_back(m); }
+  void on(const msg::WakeOn&, loom::Mail&) {} // a rehearsal waits for nothing: it is told when to step
   void on(const msg::Quit&, loom::Mail&) { quit = true; }
 
   msg::Picture picture;

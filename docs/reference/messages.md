@@ -48,6 +48,7 @@ more than that.
 | `Save`, `DropSave` | shelf | keep a save under its name; forget one |
 | `Remember` | shelf | what is remembered between runs, which is no save and has no name |
 | `Note` | conductor | a line that was logged, or what went wrong |
+| `WakeOn` | conductor | the event by which a thread of the game's asks for an update |
 | `Quit` | conductor | the game is over |
 
 `Watched` is what the conductor tells the workbench each time the window is drawn, and `Drive` what

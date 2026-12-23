@@ -26,18 +26,25 @@ namespace zen {
 /// Hears what the game and the workbench tell the one that keeps time. What to do about it is the
 /// player's to say.
 class Conductor : public loom::WeaveBase<
-                      Conductor, msg::Held, loom::Accept<msg::Note, msg::Quit, msg::Drive>,
+                      Conductor, msg::Held, loom::Accept<msg::Note, msg::WakeOn, msg::Quit, msg::Drive>,
                       loom::Emit<msg::Begin, msg::Step, msg::Recall, msg::AssetsChanged, msg::ShowBoxes,
                                  msg::Closing, msg::Watched, msg::PlaySound, msg::StopSound>> {
 public:
   void on(const msg::Note& m, loom::Mail&) { notes.push_back(m); }
   void on(const msg::Quit&, loom::Mail& mail) { (mail.sender() == game ? quit : bench_quit) = true; }
   void on(const msg::Drive& m, loom::Mail&) { drives.push_back(m); }
+  void on(const msg::WakeOn& m, loom::Mail& mail);
+  /// Whether a thread of the game's has woken it since this was last asked.
+  bool woken();
+
+  Conductor() = default;
+  ~Conductor() override;
 
   loom::WeaveId game;
   std::vector<msg::Note> notes;
   std::vector<msg::Drive> drives;
   bool quit = false, bench_quit = false;
+  std::int64_t wakes = 0; ///< the event that says so, ours to close; 0 for none
 };
 
 class Player {
@@ -134,6 +141,7 @@ private:
   double _dt = 1.0 / 60;
   std::int64_t _step = 0, _bench_step = 0;
   bool _paused = false, _bench_open = false, _boxes = false, _fresh = false;
+  bool _woken = false; ///< and no update taken since
   std::deque<Moment> _moments;
   std::size_t _moments_size = 0;
   std::int64_t _seed = 0;

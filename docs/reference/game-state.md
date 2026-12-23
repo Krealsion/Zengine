@@ -37,10 +37,23 @@ played.
 | `see_through` | the state below is drawn behind this one |
 | `runs_below` | the state below is updated too, and sees no input |
 | `rests` | nothing here moves by itself |
+| `waker()` | for a thread of the game's own, to ask for an update ([below](#a-thread-of-its-own)) |
 | `log(text, values...)` | writes a line to the workbench and the console, formatted as `std::format` does |
 
 Half a second after the player last did something, a state that `rests` is no longer updated or
 drawn, until the player does something more. A state in which words are being typed does not rest.
+
+## A thread of its own
+
+What comes from outside, an answer over a network or what another program writes, is waited for on a
+thread the state owns, and that thread touches nothing of the game. It puts what came where the game
+looks, under a lock, and calls `wake()` on a `Waker`, which `waker()` gives and which may be copied.
+The game then takes an update soon, also while it rests, and goes on for the half second a list needs
+to come to rest.
+
+Many calls before that update are one update: look there for all that has come. A window that is put
+away or paused is not updated; the update comes when it goes on, so put a limit on what is gathered
+until then. In a `Rehearsal` nothing waits, and `wake()` does nothing. Windows only.
 
 ## The stack
 

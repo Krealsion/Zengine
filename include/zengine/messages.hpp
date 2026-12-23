@@ -155,6 +155,14 @@ struct Note {
   ZENGINE_SHAPE(Note, "zengine.Note", 1, ZEN_FIELDS(words, trouble));
 };
 
+/// To the conductor: an event of this process that a thread of the game's sets when the game is to
+/// take an update though the player does nothing (GameState::waker). Said once, when the first
+/// waker is made. The conductor resets it.
+struct WakeOn {
+  std::int64_t event = 0; ///< a Windows HANDLE
+  ZENGINE_SHAPE(WakeOn, "zengine.WakeOn", 1, ZEN_FIELDS(event));
+};
+
 /// To the conductor: the game is over.
 struct Quit {
   ZENGINE_SHAPE(Quit, "zengine.Quit", 1);

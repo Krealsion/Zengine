@@ -41,6 +41,7 @@ constexpr const char* messages[] = {
     "zengine.Step 1: number int, dt float, times int, width float, height float, events "
         "[zengine.InputEvent 1]",
     "zengine.StopSound 1: channel text",
+    "zengine.WakeOn 1: event int",
     "zengine.Watched 1: now int, first int, last int, dt float, paused bool, boxes bool, "
         "update_ms float, draw_ms float, triangles int, held_bytes int, status text, trouble "
         "bool, notes [zengine.Note 1], kept bytes",
@@ -117,7 +118,7 @@ ZEN_TEST("any bytes at all are made words that a message can carry") {
 ZEN_TEST("a message that has been sent never changes: what it holds from now on is its next version") {
   using namespace msg;
   const auto now = lines_of<Save, Remember, Begin, InputEvent, Step, Picture, WindowWish, WindowWays, Copy, PlaySound,
-                            StopSound, DropSave, Note, Quit, Closing, Recall, Change, ShowBoxes, Watched, Drive,
+                            StopSound, DropSave, Note, WakeOn, Quit, Closing, Recall, Change, ShowBoxes, Watched, Drive,
                             AssetsChanged, Held>();
   const std::set<std::string> known(std::begin(messages), std::end(messages));
   for (const std::string& line : now) {

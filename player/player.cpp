@@ -12,6 +12,12 @@
 #include <iterator>
 #include <stdexcept>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace zen {
 
 namespace fs = std::filesystem;
@@ -75,13 +81,40 @@ msg::Step read_step(const Kept& k) {
 
 } // namespace
 
+#if defined(_WIN32)
+void Conductor::on(const msg::WakeOn& m, loom::Mail& mail) {
+  if (mail.sender() != game) return;
+  // A copy of our own: the game's goes with its code, when that is replaced.
+  HANDLE copy = nullptr;
+  const HANDLE here = GetCurrentProcess(), given = reinterpret_cast<HANDLE>(std::intptr_t(m.event));
+  if (!given || !DuplicateHandle(here, given, here, &copy, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
+  if (wakes) CloseHandle(reinterpret_cast<HANDLE>(std::intptr_t(wakes)));
+  wakes = std::int64_t(reinterpret_cast<std::intptr_t>(copy));
+}
+bool Conductor::woken() {
+  const HANDLE event = reinterpret_cast<HANDLE>(std::intptr_t(wakes));
+  if (!event || WaitForSingleObject(event, 0) != WAIT_OBJECT_0) return false;
+  ResetEvent(event); // before the update it is for: what comes after this wakes the game again
+  return true;
+}
+Conductor::~Conductor() {
+  if (wakes) CloseHandle(reinterpret_cast<HANDLE>(std::intptr_t(wakes)));
+}
+#else
+void Conductor::on(const msg::WakeOn&, loom::Mail&) {}
+bool Conductor::woken() { return false; }
+Conductor::~Conductor() = default;
+#endif
+
 Player::Player(Options options)
     : _options(std::move(options)), _assets(_options.assets), _wait(_bus) {
-  // The window's messages wake the wait: what the player does, and nothing else, ends a rest.
-  _wait.watch_own([] {
+  // The window's messages wake the wait, which is what the player does, and so does the game's own
+  // waker. Nothing else ends a rest.
+  _wait.watch_own([this] {
     loom::host::WaitSet set;
 #if defined(_WIN32)
     set.messages = true;
+    if (_conductor && _conductor->wakes) set.handles.push_back(_conductor->wakes);
 #endif
     return set;
   });
@@ -525,12 +558,13 @@ int Player::run() {
     if (times > 6) times = 1, gathered = 0; // it was stopped in a debugger, or asleep
     if (_options.headless) times = 1;
 
-    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && _replayed >= _replay.size();
+    if (_conductor->woken()) _woken = true; // kept while it is hidden or paused, for when it goes on
+    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && _replayed >= _replay.size();
     const bool stands = _paused || _screen->hidden();
     _sounder->pause(stands);
     if (stands) _screen->game.events.clear();
     else if (still && !_options.headless) {}
-    else if (times > 0) step_game(times);
+    else if (times > 0) _woken = false, step_game(times);
     if (_bench_open && (times > 0 || _options.headless)) step_workbench();
 
     for (msg::Note& n : std::exchange(_conductor->notes, {})) {
