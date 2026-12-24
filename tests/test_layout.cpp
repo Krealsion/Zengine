@@ -1175,3 +1175,19 @@ ZEN_TEST("the ring around what has the keyboard goes out of view with it") {
   ZEN_CHECK(half && half->top() >= scroll.box().top() - 4 && half->bottom() > scroll.box().top());
   ZEN_CHECK(!ring(100)); // and not over the heading
 }
+
+ZEN_TEST("a scroll's bar is taken hold of where it is seen, also over what is in the scroll") {
+  Screen s;
+  int clicks = 0;
+  auto& scroll = s.root.add<ScrollView>().sideways().size(200, 100);
+  for (int i = 0; i < 10; ++i)
+    scroll.add<Button>("{}", i).size(fill(), 40).on_click([&] { ++clicks; });
+  s.laid().laid();
+  Hands h{s};
+  h.drag({193, 10}, {193, 60});
+  for (int k = 0; k < 60; ++k) s.laid();
+  ZEN_CHECK(scroll.scrolled().y > 100);
+  ZEN_CHECK_SAME(clicks, 0);
+  h.drag({193, 10}, {193, 10}); // the bar has gone down from here, and a button is seen
+  ZEN_CHECK_SAME(clicks, 1);
+}

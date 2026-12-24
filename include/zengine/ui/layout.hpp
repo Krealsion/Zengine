@@ -90,6 +90,9 @@ protected:
   /// Whether children outside its box can be seen or clicked.
   virtual bool clips() const { return false; }
   virtual void draw_over(Graphics& g) { (void)g; }
+  /// Whether the mouse, at `at`, is on something draw_over has drawn there: then it is this
+  /// layout's, whichever child is under it.
+  virtual bool over_all(Vector2 at) const { return (void)at, false; }
 
   /// A child put exactly at `box`, given that much space for its own ranges first.
   void place_child(Component& c, const Rectangle& box);
@@ -171,6 +174,7 @@ protected:
   bool clips() const override { return true; }
   void place(const Rectangle& box) override;
   void draw_over(Graphics& g) override;
+  bool over_all(Vector2 at) const override { return bar(false).contains(at) || bar(true).contains(at); }
   void keep(Keeper& k) override { k("scrolled", _target), k("shown_at", _offset); }
 
 private:

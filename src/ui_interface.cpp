@@ -57,6 +57,7 @@ Component* Interface::hit(Component& c, Vector2 where, bool telling) const {
   if (!c._shown) return nullptr;
   auto* layout = dynamic_cast<Layout*>(&c);
   if (layout && (!layout->clips() || c._box.contains(where))) {
+    if (layout->over_all(where)) return &c;
     // The last drawn is on top, so it is asked first.
     for (std::size_t i = layout->_children.size(); i-- > 0;) {
       if (Component* found = hit(*layout->_children[i], where, telling)) return found;
