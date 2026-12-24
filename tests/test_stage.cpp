@@ -830,3 +830,40 @@ ZEN_TEST("what a state says of the part under the mouse goes when another state 
   g.run(1);
   ZEN_CHECK(g.sees("Rain today") && g.sees("Buy") && !g.sees("costs ten"));
 }
+
+namespace {
+class Calm : public GameState {
+public:
+  Calm() {
+    rests = true;
+    root.add<Button>("Buy").size(100, 40).tooltip("costs ten");
+  }
+};
+} // namespace
+
+ZEN_TEST("a state rests half a second after the player did something, however fast the display is") {
+  for (const int a_second : {50, 60, 144, 240}) {
+    loom::Switchboard bus;
+    auto made = std::make_unique<detail::Audience>();
+    detail::Audience& audience = *made;
+    const loom::WeaveId me = bus.register_weave(std::move(made), loom::emit_default_grant(audience),
+                                                std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+    const loom::WeaveId game = mount_stage<Stage<Calm>>(bus, role::game);
+    const auto tell = [&](const auto& m) {
+      bus.send(game, loom::Message(loom::to_value(m), me));
+      bus.drain_until_idle();
+    };
+    tell(msg::Begin{});
+    int steps = 0;
+    const auto step = [&](std::vector<msg::InputEvent> events = {}) {
+      tell(msg::Step{.dt = 1.0 / a_second, .width = 960, .height = 600, .events = std::move(events)});
+      ++steps;
+    };
+    step({{std::int64_t(Event::Kind::MouseMove), 0, 50, 20, ""}});
+    for (steps = 0; steps < 1000 && !audience.picture.rests;) step();
+    ZEN_CHECK_NEAR(double(steps) / a_second, 0.5, 0.05);
+    bool told = false; // the tooltip of what the mouse was left on is there by then
+    for (const Mark& m : read_ink(as_text(audience.picture.ink))) told |= m.text == "costs ten";
+    ZEN_CHECK(told);
+  }
+}

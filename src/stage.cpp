@@ -344,7 +344,7 @@ void StageCore::step(const msg::Step& m) {
   _raw.step(moved_on, events);
   _input.step(moved_on, events);
   const bool woken = _bell && _bell->rung();
-  _still = events.empty() && !woken ? _still + 1 : 0;
+  _still = events.empty() && !woken ? _still + moved_on * double(m.times) : 0;
 
   if (_trouble.empty() && !_stack.empty() && !_over) {
     const auto doing = [&] { return "In " + top()->_kind->name; };
@@ -412,7 +412,7 @@ void StageCore::draw(std::int64_t step) {
     picture.wants_words = ui.wants_words() || _input._typed_asked;
     // Half a second for a button to fade and a list to come to rest. Not while words are typed: the
     // caret blinks.
-    picture.rests = !_trouble.empty() || (s->rests && _still > 30 && !ui.wants_words());
+    picture.rests = !_trouble.empty() || (s->rests && _still > 0.5 && !ui.wants_words());
     // The window's ways, once a state asks one, each time they change.
     if (s->window_ways != _ways_sent) {
       msg::WindowWays ways = s->window_ways;
