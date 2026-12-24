@@ -1293,3 +1293,19 @@ ZEN_TEST("a panel's corners follow the theme as it changes") {
   s.theme.rounded = 2;
   ZEN_CHECK(corners() == (std::vector<double>{3, 5}));
 }
+
+ZEN_TEST("a row that is taken out while it is built is gone from a long list too") {
+  Screen s;
+  auto& list = s.root.add<ScrollView>().size(fill(), 200).add<VirtualList>(Live<int>(5), 20.0, [](Layout& row, int i) {
+    row.add<Text>("{}", i);
+    if (i == 2) row.remove(); // there is nothing to show of this one
+  });
+  Hands h{s};
+  for (int k = 0; k < 3; ++k) {
+    s.laid();
+    ZEN_CHECK_SAME(list.built(), std::size_t(4));
+    ZEN_CHECK_SAME(list.count(), std::size_t(4));
+    if (list.built() != list.count()) return; // it holds one that is about to be deleted
+    h.frame({});
+  }
+}

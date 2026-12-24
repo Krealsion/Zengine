@@ -690,10 +690,10 @@ void VirtualList::fit_rows() {
     while (next != _rows.end() && _children[--at].get() != next->second) {}
     auto made = std::make_unique<Layout>();
     Layout& row = *made;
+    _rows[i] = &row; // before it is built, which may take it out
     insert(at, std::move(made));
     row.width(fill());
     if (_build) _build(row, i);
-    _rows[i] = &row;
   }
 }
 
