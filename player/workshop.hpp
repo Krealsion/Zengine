@@ -3,6 +3,8 @@
 // Watches a game's source while it runs, and has it built when it changes. What is built is
 // picked up by the player, whoever built it: an IDE will do as well.
 
+#include "watch.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <atomic>
@@ -48,18 +50,18 @@ public:
   };
   std::optional<Outcome> finished();
   /// An asset changed since the last call.
-  bool assets_changed() { return std::exchange(_assets_changed, false); }
+  bool assets_changed() { return _assets.changed(); }
 
 private:
   using Stamps = std::map<std::filesystem::path, std::filesystem::file_time_type>;
   Stamps sources() const;
-  Stamps assets() const;
   void build();
 
   Recipe _recipe;
-  Stamps _sources, _assets;
+  Stamps _sources;
+  Watch _assets;
   std::chrono::steady_clock::time_point _looked{};
-  bool _assets_changed = false, _again = false;
+  bool _again = false;
   std::atomic<bool> _building = false;
   std::thread _worker;
   std::mutex _lock;

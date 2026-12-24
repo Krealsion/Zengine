@@ -273,11 +273,11 @@ void Player::look_for_new_code() {
   }
   if (_workshop->assets_changed()) {
     _assets.forget();
-    _screen->painter().forget_pictures();
+    _screen->forget_pictures();
     _sounder->forget_files();
     _complained.clear();
     tell(_game, msg::AssetsChanged{});
-    _fresh = true;
+    step_game(0); // a picture of another size moves what is around it, also in a game that rests or is paused
   }
   if (_workshop->building()) return;
   for (Loaded& w : _loaded) {
