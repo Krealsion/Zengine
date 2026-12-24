@@ -785,3 +785,25 @@ ZEN_TEST("a game that can read no file is given those it brings, and lays itself
   game.step();
   ZEN_CHECK_SAME(wide(), 37.0);
 }
+
+ZEN_TEST("a key let go while the game is paused is up when it goes on") {
+  class Walks : public GameState {
+  public:
+    int steps = 0;
+    ZEN_KEEP(steps);
+    Walks() { root.add<Text>("Walking"); }
+    void update(double) override { steps += input.held(Key::W); }
+  };
+  const Folder folder;
+  Player::Options o = built_in<Walks>(folder);
+  o.width = 1400, o.height = 600;
+  o.workbench = true;
+  const Player::Event up{0.7, {std::int64_t(Event::Kind::KeyUp), std::int64_t(Key::W), 0, 0, ""}, {}};
+  // A click on the game's words, so that the keys go to it again and not to the workbench.
+  o.script = {key(0.2, Key::W), {0.4, {}, "Pause"}, {0.6, {}, "Walking"}, up, {0.9, {}, "Play"}};
+  o.after = 2;
+  Player player(std::move(o));
+  player.run();
+  const int steps = int(player.now().at("states/0/kept/steps")->as_whole().value_or(-1));
+  ZEN_CHECK(steps > 5 && steps < 20); // the fifth of a second before the pause
+}

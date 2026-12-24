@@ -79,6 +79,11 @@ msg::Step read_step(const Kept& k) {
   return s;
 }
 
+bool lets_go(const msg::InputEvent& e) {
+  using Kind = Event::Kind;
+  return e.kind == std::int64_t(Kind::KeyUp) || e.kind == std::int64_t(Kind::MouseUp) || e.kind == std::int64_t(Kind::Unfocused);
+}
+
 } // namespace
 
 #if defined(_WIN32)
@@ -562,7 +567,8 @@ int Player::run() {
     const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && _replayed >= _replay.size();
     const bool stands = _paused || _screen->hidden();
     _sounder->pause(stands);
-    if (stands) _screen->game.events.clear();
+    // What is done in the meantime is not for the game, but what is let go is up when it goes on.
+    if (stands) std::erase_if(_screen->game.events, [](const msg::InputEvent& e) { return !lets_go(e); });
     else if (still && !_options.headless) {}
     else if (times > 0) _woken = false, step_game(times);
     if (_bench_open && (times > 0 || _options.headless)) step_workbench();
