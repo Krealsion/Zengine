@@ -110,7 +110,7 @@ private:
   std::string _trouble;
   std::shared_ptr<detail::Bell> _bell; ///< null until a waker is asked for
   bool _being_made = true;
-  std::int64_t _still = 0; ///< frames since the player last did something, or the game was woken
+  double _still = 0; ///< seconds since the player last did something, or the game was woken
   int _since_remembered = 0;
   bool _begun = false, _over = false, _boxes = false;
 };

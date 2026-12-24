@@ -195,7 +195,7 @@ public:
     width(220);
   }
 
-  /// Only multiples of this, counted from the low end.
+  /// Only multiples of this, counted from the low end: from 0 to 10 by 4 it stops at 0, 4 and 8.
   template <class Self> Self& step(this Self& self, double by) { return static_cast<Slider&>(self)._step = by, self; }
   template <class Self> Self& on_change(this Self& self, std::function<void(double)> what) {
     return static_cast<Slider&>(self)._on_change = std::move(what), self;
@@ -322,8 +322,8 @@ private:
 };
 
 /// A group of parts under a heading that folds them away: click the heading (a triangle and its
-/// words) to show or hide what is in it. `open` points at a member of the state, which keeps it or
-/// not as it likes.
+/// words) to show or hide what is in it. Tab stops at the heading, and Enter or Space clicks it.
+/// `open` points at a member of the state, which keeps it or not as it likes.
 ///
 ///   auto& keeps = side.add<Fold>("What it keeps", &keeps_open).inside();
 ///   keeps.add<Text>(...);
@@ -444,7 +444,16 @@ private:
   void refresh() override;
   void choose(int i);
   double row_height() const;
+  /// Where the open list goes and how many rows of it are seen at once: 8, or as many as there is
+  /// room for on the side with the most of it.
+  struct Room {
+    bool below = true;
+    int rows = 0;
+  };
+  Room room() const;
   int shown_rows() const;
+  /// Have this row among those that are seen.
+  void go_to(int row);
   int row_at(Vector2 at) const;
   Live<Choices> _choices;
   Choices _now;

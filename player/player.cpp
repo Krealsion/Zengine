@@ -87,6 +87,11 @@ msg::Step read_step(const Kept& k) {
   return s;
 }
 
+bool lets_go(const msg::InputEvent& e) {
+  using Kind = Event::Kind;
+  return e.kind == std::int64_t(Kind::KeyUp) || e.kind == std::int64_t(Kind::MouseUp) || e.kind == std::int64_t(Kind::Unfocused);
+}
+
 } // namespace
 
 #if defined(_WIN32)
@@ -404,6 +409,11 @@ void Player::step_game(int times) {
   }
   if (times > 0) {
     if (!_moments.empty() && _moments.back().step > _step) { // a new future, from here
+      if (Kept* steps = _options.record.empty() ? nullptr : _recording.find("steps"); steps && steps->list()) {
+        // What was undone is no part of the run that is written down either.
+        for (std::int64_t last = _moments.back().step; last > _step && !steps->list()->empty(); steps->list()->pop_back())
+          last -= read_step(steps->list()->back()).times;
+      }
       while (!_moments.empty() && _moments.back().step > _step) {
         _moments_size -= _moments.back().kept.size();
         _moments.pop_back();
@@ -461,7 +471,13 @@ void Player::drive(const msg::Drive& d) {
   if (d.what == "pause") _paused = true;
   if (d.what == "play") _paused = false;
   if (d.what == "goto") go_to(d.to);
-  if (d.what == "back") go_to(_step - 1);
+  if (d.what == "back") {
+    // To the moment before this one. Where a picture took several updates, that is more than one
+    // step away, and one step back would be this same moment again.
+    const auto now = std::lower_bound(_moments.begin(), _moments.end(), _step,
+                                      [](const Moment& m, std::int64_t s) { return m.step < s; });
+    go_to(now == _moments.begin() ? _step : std::prev(now)->step);
+  }
   if (d.what == "step") {
     _paused = true;
     if (!_moments.empty() && _moments.back().step > _step) go_to(_step + 1);
@@ -596,7 +612,8 @@ int Player::run() {
     const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && _replayed >= _replay.size();
     const bool stands = _paused || _screen->hidden();
     _sounder->pause(stands);
-    if (stands) _screen->game.events.clear();
+    // What is done in the meantime is not for the game, but what is let go is up when it goes on.
+    if (stands) std::erase_if(_screen->game.events, [](const msg::InputEvent& e) { return !lets_go(e); });
     else if (still && !_options.headless) {}
     else if (times > 0) _woken = false, step_game(times);
     if (_bench_open && (times > 0 || _options.headless)) step_workbench();

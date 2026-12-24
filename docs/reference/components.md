@@ -45,7 +45,7 @@ The spots are `TopLeft`, `Top`, `TopRight`, `Left`, `Middle`, `Right`, `BottomLe
 | `enabled_when(when)` | live: while it is false, it and all inside it are faint and cannot be used |
 | `on_click(what)` | the left button went down and up on it, or its key was pressed |
 | `on_double_click(what)` | two clicks within 0.4 seconds, on it or on something in it; each click still does what it does |
-| `key(k)` | that key does what a click does |
+| `key(k)` | that key does what a click does, unless what has the keyboard uses it first, as Enter and Space |
 | `tooltip(words)` | live words, once the mouse has rested on it for 0.45 seconds |
 | `hover_card(build)` | the same with a `Layout` that you fill |
 | `context_menu(items)` | the right button opens a menu of the `MenuItem`s that `items(at)` returns |
@@ -190,7 +190,7 @@ private:
 | `fit_width(widest)`, `fit_height(width)` | how big it wants to be, when it is told no size |
 | `refresh()` | read live values again; call `Component::refresh()` first |
 | `covers()` | true, and a click on it is its own and not the game's |
-| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is; one hidden or made unusable while `held()` hears no more of that press, `on_release` included |
+| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is; one hidden, made unusable or covered by another state while `held()` hears no more of that press, `on_release` included |
 | `on_clicked()` | a click, by the mouse or a key |
 | `takes_focus()`, `focus_on_click()`, `on_keys(input)` | the keyboard; return true from `on_keys` to keep the keys from everything else |
 | `takes_words()` | true, and the window hands over typed words while it has the keyboard; read them in `on_keys` from `input.typed()` |

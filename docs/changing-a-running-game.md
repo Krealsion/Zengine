@@ -103,6 +103,8 @@ the screen to a file, and ends.
 .\play pong --replay rally.run
 ```
 
+What you take back in the workbench is taken out of the run as well.
+
 A game that takes its luck from `random` and its time from `dt` goes the same way both times. Each
 run says at which step it ended, and a short fingerprint of everything the game then kept, before
 its states hear `leave()`. The same fingerprint twice means that the game ended in the same place,

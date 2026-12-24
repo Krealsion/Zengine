@@ -27,10 +27,12 @@ std::string in_short(double number) {
                                         : std::format("{:.1f}", tenths);
   }
   if (size < 1e6) return with_commas(std::int64_t(number));
-  const int step = int(std::log10(size) / 3);
+  int step = int(std::log10(size) / 3);
+  if (size < std::pow(1000.0, step)) --step; // so little below that its logarithm is the same
   if (step >= int(std::size(names))) return std::format("{:.2e}", number);
-  // Rounded down: a counter should not say it reached a million before it has.
-  const double part = std::floor(number / std::pow(1000.0, step) * 100) / 100;
+  // Rounded down: a counter should not say it reached a million before it has. By one division, as
+  // 1.15 times 100 comes to less than 115.
+  const double part = std::floor(number / (std::pow(1000.0, step) / 100)) / 100;
   return std::format("{:.2f}{}", part, names[step]);
 }
 

@@ -1095,3 +1095,312 @@ ZEN_TEST("a text box whose on_change shortens its words goes on from their end")
   h.frame({down(Key::Backspace), down(Key::Delete), {Event::Kind::Pasted, 0, {}, "yy"}});
   ZEN_CHECK_SAME(words, std::string("a"));
 }
+
+ZEN_TEST("a long list has its rows in order, so Tab goes from each to the one below it") {
+  Screen s;
+  auto& scroll = s.root.add<ScrollView>().size(fill(), fill());
+  auto& list = scroll.add<VirtualList>(Live<int>(100), 40.0, [](Layout& row, int i) {
+    row.add<Button>("{}", i);
+  });
+  s.laid().laid();
+  // Down, and part of the way back: what is built last stands above what was there.
+  for (const double to : {2000.0, 1000.0}) {
+    scroll.scroll_to({0, to});
+    for (int k = 0; k < 60; ++k) s.laid();
+  }
+  Hands h{s};
+  int before = list.first_built() - 1;
+  for (std::size_t i = 0; i < list.built(); ++i) {
+    h.keys({Key::Tab});
+    ZEN_CHECK_SAME(s.ui.focused()->words(), std::to_string(++before));
+  }
+}
+
+ZEN_TEST("Tab brings what it reaches into view, also in a scroll within a scroll, and mid-glide") {
+  Screen s;
+  auto& outer = s.root.add<ScrollView>().size(fill(), fill());
+  outer.add<Space>().height(500);
+  auto& inner = outer.add<ScrollView>().size(fill(), 120);
+  for (int i = 0; i < 20; ++i) inner.add<Button>("in {}", i).height(40);
+  outer.add<Space>().height(500);
+  outer.add<Button>("last").height(40);
+  s.laid().laid();
+  Hands h{s};
+  const auto rest = [&] { for (int k = 0; k < 60; ++k) s.laid(); };
+  const auto seen = [&](const Rectangle& in) {
+    const Rectangle b = s.ui.focused()->box();
+    return b.top() >= in.top() && b.bottom() <= in.bottom();
+  };
+  const Rectangle window{0, 0, 400, 300};
+  for (int i = 0; i < 20; ++i) {
+    h.keys({Key::Tab});
+    rest();
+    ZEN_CHECK(seen(window) && seen(inner.box()));
+  }
+  h.keys({Key::Tab});
+  rest();
+  ZEN_CHECK_SAME(s.ui.focused()->words(), std::string("last"));
+  ZEN_CHECK(seen(window));
+  h.keys({Key::LeftShift, Key::Tab}); // back up to the last in the inner one
+  rest();
+  ZEN_CHECK(seen(window) && seen(inner.box()));
+
+  // What is in view now and is about to be scrolled away is brought back.
+  inner.scroll_to({});
+  h.keys({Key::LeftShift, Key::Tab});
+  rest();
+  ZEN_CHECK_SAME(s.ui.focused()->words(), std::string("in 18"));
+  ZEN_CHECK(seen(window) && seen(inner.box()));
+}
+
+ZEN_TEST("the ring around what has the keyboard goes out of view with it") {
+  Screen s;
+  s.root.add<Text>("a heading").height(60);
+  auto& scroll = s.root.add<ScrollView>().size(fill(), 100);
+  for (int i = 0; i < 10; ++i) scroll.add<Button>("{}", i).height(40);
+  s.laid();
+  Hands{s}.keys({Key::Tab});
+  const auto ring = [&](double scrolled) -> std::optional<Rectangle> {
+    scroll.scroll_to({0, scrolled});
+    for (int k = 0; k < 60; ++k) s.laid();
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.kind == Mark::Kind::Stroke && m.color == s.theme.accent)
+        return m.clip ? m.box.common(*m.clip) : m.box;
+    return std::nullopt;
+  };
+  ZEN_CHECK(ring(0) == s.ui.focused()->box().grown(3)); // whole, at the very edge of the scroll too
+  const auto half = ring(20);
+  ZEN_CHECK(half && half->top() >= scroll.box().top() - 4 && half->bottom() > scroll.box().top());
+  ZEN_CHECK(!ring(100)); // and not over the heading
+}
+
+ZEN_TEST("a scroll's bar is taken hold of where it is seen, also over what is in the scroll") {
+  Screen s;
+  int clicks = 0;
+  auto& scroll = s.root.add<ScrollView>().sideways().size(200, 100);
+  for (int i = 0; i < 10; ++i)
+    scroll.add<Button>("{}", i).size(fill(), 40).on_click([&] { ++clicks; });
+  s.laid().laid();
+  Hands h{s};
+  h.drag({193, 10}, {193, 60});
+  for (int k = 0; k < 60; ++k) s.laid();
+  ZEN_CHECK(scroll.scrolled().y > 100);
+  ZEN_CHECK_SAME(clicks, 0);
+  h.drag({193, 10}, {193, 10}); // the bar has gone down from here, and a button is seen
+  ZEN_CHECK_SAME(clicks, 1);
+}
+
+ZEN_TEST("fills keep to their limits and to the room there is, where both can be had") {
+  Screen s;
+  auto& row = s.root.add<Layout>().horizontal().size(fill(), 10);
+  auto& side = row.add<Space>().size(fill(), 10).max_width(250);
+  auto& main = row.add<Space>().size(fill(), 10).min_width(600);
+  s.laid(800);
+  ZEN_CHECK_SAME(side.box().width, 200.0); // the side gives way before the row is too wide
+  ZEN_CHECK_SAME(main.box().right(), 800.0);
+  s.laid(1000);
+  ZEN_CHECK_SAME(side.box().width, 250.0);
+  ZEN_CHECK_SAME(main.box().right(), 1000.0);
+  s.laid(500);
+  ZEN_CHECK_SAME(main.box().width, 600.0); // where they cannot, the limit holds
+
+  // One held up and one held down at once, with room left for the first.
+  row.clear();
+  auto& a = row.add<Space>().size(fill(1), 10).min_width(180);
+  auto& b = row.add<Space>().size(fill(3), 10).max_width(60);
+  s.laid(400);
+  ZEN_CHECK_SAME(b.box().width, 60.0);
+  ZEN_CHECK_SAME(a.box().width, 340.0);
+}
+
+ZEN_TEST("what fits and some pixels more has those pixels in a layout that fits it") {
+  Screen s;
+  auto& box = s.root.add<Layout>();
+  auto& wide = box.add<Text>("words").width(fit() + 20).height(fit() + 10);
+  auto& grid = s.root.add<Layout>().grid(1);
+  auto& tall = grid.add<Text>("words").height(fit() + 10);
+  s.laid();
+  ZEN_CHECK_SAME(box.box().size() == wide.box().size(), true);
+  ZEN_CHECK_SAME(grid.box().height, tall.box().height);
+  ZEN_CHECK_SAME(tall.box().height, wide.box().height);
+}
+
+ZEN_TEST("a slider with steps stops at the last of them, and not between") {
+  Screen s;
+  double value = 0;
+  int whole = 0;
+  auto& a = s.root.add<Slider>(&value, 0, 10).step(4);
+  auto& b = s.root.add<Slider>(&whole, 1, 20).step(5);
+  auto& c = s.root.add<Slider>(&value, 0, 0.3).step(0.1);
+  s.laid();
+  Hands h{s};
+  const auto to_the_end = [&](const Component& c) {
+    h.drag(c.box().center(), {c.box().right() + 50, c.box().center().y});
+  };
+  to_the_end(a);
+  ZEN_CHECK_SAME(value, 8.0);
+  to_the_end(b);
+  ZEN_CHECK_SAME(whole, 16);
+  a.focus();
+  h.keys({Key::Right});
+  ZEN_CHECK_SAME(value, 8.0);
+  h.keys({Key::Left});
+  ZEN_CHECK_SAME(value, 4.0);
+  to_the_end(c);
+  ZEN_CHECK_SAME(value, 0.3); // a step that a double cannot say is still the last
+}
+
+ZEN_TEST("Enter and Space click what has the keyboard, before a button whose key they are") {
+  Screen s;
+  std::string did;
+  s.root.add<Button>("a").on_click([&] { did += 'a'; });
+  auto& b = s.root.add<Button>("b").key(Key::Enter).on_click([&] { did += 'b'; });
+  s.root.add<Button>("c").key(Key::Space).on_click([&] { did += 'c'; });
+  b.context_menu([&](Vector2) {
+    return std::vector<MenuItem>{{"1", [&] { did += '1'; }}, {"2", [&] { did += '2'; }}};
+  });
+  s.laid();
+  Hands h{s};
+  h.keys({Key::Enter}), h.keys({Key::Space});
+  ZEN_CHECK_SAME(did, std::string("bc")); // nothing has the keyboard
+  h.keys({Key::Tab});
+  h.keys({Key::Enter}), h.keys({Key::Space});
+  ZEN_CHECK_SAME(did, std::string("bcaa"));
+  did.clear();
+  const Vector2 on = b.box().center();
+  h.frame({at(Event::Kind::MouseDown, on, std::int64_t(Mouse::Right))});
+  h.frame({at(Event::Kind::MouseUp, on, std::int64_t(Mouse::Right))});
+  h.keys({Key::Down}), h.keys({Key::Enter});
+  ZEN_CHECK_SAME(did, std::string("2"));
+}
+
+ZEN_TEST("a panel's corners follow the theme as it changes") {
+  Screen s;
+  s.root.add<Layout>().panel().size(100, 100);
+  s.root.add<Layout>().panel().size(100, 100).rounded(5);
+  const auto corners = [&] {
+    s.laid();
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::vector<double> out;
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.kind == Mark::Kind::Fill) out.push_back(m.rounded);
+    return out;
+  };
+  ZEN_CHECK(corners() == (std::vector<double>{12, 5}));
+  s.theme.rounded = 2;
+  ZEN_CHECK(corners() == (std::vector<double>{3, 5}));
+}
+
+ZEN_TEST("a row that is taken out while it is built is gone from a long list too") {
+  Screen s;
+  auto& list = s.root.add<ScrollView>().size(fill(), 200).add<VirtualList>(Live<int>(5), 20.0, [](Layout& row, int i) {
+    row.add<Text>("{}", i);
+    if (i == 2) row.remove(); // there is nothing to show of this one
+  });
+  Hands h{s};
+  for (int k = 0; k < 3; ++k) {
+    s.laid();
+    ZEN_CHECK_SAME(list.built(), std::size_t(4));
+    ZEN_CHECK_SAME(list.count(), std::size_t(4));
+    if (list.built() != list.count()) return; // it holds one that is about to be deleted
+    h.frame({});
+  }
+}
+
+ZEN_TEST("a long list in a scroll that goes sideways is as wide as the widest of its rows") {
+  Screen s;
+  auto& scroll = s.root.add<ScrollView>().sideways().size(fill(), 100);
+  auto& list = scroll.add<VirtualList>(Live<int>(100), 20.0, [](Layout& row, int i) {
+    row.add<Space>().size(i == 3 ? 700 : 50, 10);
+  });
+  s.laid().laid();
+  ZEN_CHECK_SAME(list.box().width, 700.0);
+  ZEN_CHECK_SAME(scroll.furthest().x, 300.0);
+  // Where its rows are all narrow, and where there is an end to the room, it takes the room.
+  scroll.scroll_to({0, 1000});
+  for (int k = 0; k < 60; ++k) s.laid();
+  ZEN_CHECK_SAME(list.box().width, 400.0);
+  auto& around = s.root.add<Layout>();
+  around.add<VirtualList>(Live<int>(2), 20.0, [](Layout& row, int) { row.add<Space>().size(50, 10); });
+  s.laid();
+  ZEN_CHECK_SAME(around.box().width, 400.0);
+}
+
+ZEN_TEST("a fold is opened and closed from the keyboard too") {
+  Screen s;
+  bool open = false;
+  s.root.add<Fold>("More", &open).inside().add<Button>("inside");
+  s.laid();
+  Hands h{s};
+  h.keys({Key::Tab});
+  ZEN_CHECK(s.ui.focused() && s.ui.focused()->words() == "More");
+  h.keys({Key::Space});
+  ZEN_CHECK(open);
+  h.keys({Key::Tab});
+  ZEN_CHECK(s.ui.focused() && s.ui.focused()->words() == "inside");
+  h.keys({Key::Up});
+  h.keys({Key::Enter});
+  ZEN_CHECK(!open);
+}
+
+ZEN_TEST("every row of an open list can be seen and clicked, however little room there is") {
+  for (const double above : {0.0, 60.0, 130.0, 200.0, 255.0}) {
+    Screen s;
+    Choices all;
+    for (int i = 0; i < 12; ++i) all.push_back("choice " + std::to_string(i));
+    int chosen = 6;
+    s.root.add<Space>().height(above);
+    auto& drop = s.root.add<DropDown>(&all, &chosen);
+    s.laid();
+    Hands h{s};
+    const auto rows = [&] {
+      Graphics g({400, 300}, &s.assets);
+      s.ui.draw(g);
+      std::map<std::string, Rectangle> out; // of the list, which is drawn over all else
+      for (const Mark& m : read_ink(g.take_ink()))
+        if (m.kind == Mark::Kind::Text && m.layer > 0) out[m.text] = m.covers();
+      return out;
+    };
+    for (int i = 0; i < 12; ++i) {
+      h.drag(drop.box().center(), drop.box().center());
+      const auto open = rows();
+      ZEN_CHECK(open.contains(all[std::size_t(chosen)])); // it opens where the chosen one is
+      for (const auto& [words, box] : open) ZEN_CHECK(box.top() >= 0 && box.bottom() <= 300);
+      const std::string& wanted = all[std::size_t(i)];
+      const Vector2 on = open.begin()->second.center();
+      for (int k = 0; k < 12 && !rows().contains(wanted); ++k)
+        h.frame({at(Event::Kind::MouseMove, on), {Event::Kind::Wheel, 0, {0, i < chosen ? 1.0 : -1.0}}});
+      const auto now = rows();
+      ZEN_CHECK(now.contains(wanted));
+      if (!now.contains(wanted)) return;
+      const Vector2 row = now.at(wanted).center();
+      h.drag(row, row);
+      ZEN_CHECK_SAME(chosen, i);
+    }
+  }
+}
+
+ZEN_TEST("an open list at its end is still within its rows when its box moves to where there is more room") {
+  Screen s;
+  Choices all(12, "choice");
+  int chosen = 11;
+  double above = 130;
+  auto& drop = s.root.add<DropDown>(&all, &chosen).nudge([&] { return Vector2{0, above}; });
+  s.laid();
+  Hands h{s};
+  h.drag(drop.box().center(), drop.box().center());
+  const auto rows = [&] {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    int out = 0;
+    for (const Mark& m : read_ink(g.take_ink())) out += m.kind == Mark::Kind::Text && m.layer > 0;
+    return out;
+  };
+  const int before = rows();
+  above = 0;
+  s.laid();
+  ZEN_CHECK(before < 5 && rows() > before && rows() <= 8);
+}

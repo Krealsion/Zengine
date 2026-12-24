@@ -911,3 +911,154 @@ ZEN_TEST("a game that goes on elsewhere looks in the folder it is told of, not i
   after.step();
   ZEN_CHECK_SAME(wide(after), 60.0);
 }
+
+ZEN_TEST("a key let go while the game is paused is up when it goes on") {
+  class Walks : public GameState {
+  public:
+    int steps = 0;
+    ZEN_KEEP(steps);
+    Walks() { root.add<Text>("Walking"); }
+    void update(double) override { steps += input.held(Key::W); }
+  };
+  const Folder folder;
+  Player::Options o = built_in<Walks>(folder);
+  o.width = 1400, o.height = 600;
+  o.workbench = true;
+  const Player::Event up{0.7, {std::int64_t(Event::Kind::KeyUp), std::int64_t(Key::W), 0, 0, ""}, {}};
+  // A click on the game's words, so that the keys go to it again and not to the workbench.
+  o.script = {key(0.2, Key::W), {0.4, {}, "Pause"}, {0.6, {}, "Walking"}, up, {0.9, {}, "Play"}};
+  o.after = 2;
+  Player player(std::move(o));
+  player.run();
+  const int steps = int(player.now().at("states/0/kept/steps")->as_whole().value_or(-1));
+  ZEN_CHECK(steps > 5 && steps < 20); // the fifth of a second before the pause
+}
+
+ZEN_TEST("a number dragged in the workbench is the one it was, also when the list above it grows") {
+  struct Told : loom::WeaveBase<Told, msg::Held, loom::Accept<msg::Change, msg::Picture, msg::WindowWish, msg::Note>,
+                                loom::Emit<msg::Begin, msg::Step, msg::Watched>> {
+    std::vector<std::string> changed;
+    std::vector<Mark> marks;
+    void on(const msg::Change& m, loom::Mail&) { changed.push_back(m.path); }
+    void on(const msg::Picture& m, loom::Mail&) { marks = read_ink(as_text(m.ink)); }
+    void on(const msg::WindowWish&, loom::Mail&) {}
+    void on(const msg::Note&, loom::Mail&) {}
+  };
+  loom::Switchboard bus;
+  auto made = std::make_unique<Told>();
+  Told& told = *made;
+  const loom::WeaveId me = bus.register_weave(std::move(made), loom::emit_default_grant(told),
+                                              std::vector<std::string>{role::game, role::screen, role::conductor});
+  const loom::WeaveId bench = mount_stage<WorkbenchStage>(bus, role::workbench);
+  const auto tell = [&](const auto& m) {
+    bus.send(bench, loom::Message(loom::to_value(m), me));
+    bus.drain_until_idle();
+  };
+  // A state with a list of so many foes, and a number after it.
+  const auto frame = [&](int foes, std::vector<msg::InputEvent> events = {}) {
+    Kept kept(Kept::Map{}), all(Kept::Map{});
+    kept["foes"] = Kept::List(std::size_t(foes), Kept(7));
+    kept["speed"] = 100, kept["last"] = 5;
+    Kept state(Kept::Map{{"is", "Game"}, {"kept", kept}});
+    all["states"] = Kept::List{state};
+    msg::Watched w;
+    w.kept = as_bytes(all.to_bytes());
+    tell(w);
+    tell(msg::Step{.dt = 1.0 / 60, .width = 372, .height = 600, .events = std::move(events)});
+  };
+  const auto where = [&](const std::string& words) {
+    for (const Mark& m : told.marks)
+      if (m.kind == Mark::Kind::Text && m.text == words) return m.box.center();
+    return Vector2{};
+  };
+  using Kind = Event::Kind;
+  const auto mouse = [](Kind kind, Vector2 at) { return msg::InputEvent{std::int64_t(kind), 0, at.x, at.y, ""}; };
+  const auto click = [&](const std::string& words) {
+    const Vector2 at = where(words);
+    frame(2, {mouse(Kind::MouseMove, at), mouse(Kind::MouseDown, at)});
+    frame(2, {mouse(Kind::MouseUp, at)});
+  };
+  tell(msg::Begin{});
+  frame(2), frame(2);
+  click("foes"); // open, so that each foe has a row
+  frame(2);
+  const Vector2 at = where("100");
+  frame(2, {mouse(Kind::MouseMove, at), mouse(Kind::MouseDown, at)});
+  frame(2, {mouse(Kind::MouseMove, at + Vector2{20, 0})});
+  frame(3, {mouse(Kind::MouseMove, at + Vector2{30, 0})}); // there is another foe: "speed" is a row further down
+  frame(3, {mouse(Kind::MouseMove, at + Vector2{40, 0})});
+  frame(3, {mouse(Kind::MouseUp, at + Vector2{40, 0})});
+  ZEN_CHECK(told.changed.size() >= 3);
+  for (const std::string& path : told.changed) ZEN_CHECK_SAME(path, std::string("states/0/kept/speed"));
+}
+
+ZEN_TEST("a step back goes past a picture that took two updates") {
+  struct Slows : GameState {
+    int count = 0;
+    ZEN_KEEP(count);
+    void update(double dt) override {
+      ++count;
+      if (count == 10) std::this_thread::sleep_for(std::chrono::milliseconds(int(2500 * dt))); // two updates and a half
+      if (count != 20) return;
+      for (int i = 0; i < 15; ++i) { // each of these is a step back
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.scancode = SDL_SCANCODE_F3;
+        SDL_PushEvent(&e);
+      }
+    }
+  };
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); // a window that is there, and that nobody sees
+  const Folder folder;
+  int count = 0;
+  {
+    Player::Options o = built_in<Slows>(folder);
+    o.recipe = Recipe{};
+    o.headless = false;
+    o.silent = o.workbench = true;
+    o.after = 1.5;
+    Player player(std::move(o));
+    player.run();
+    count = int(player.now().at("states/0/kept/count")->as_whole().value_or(0));
+  }
+  SDL_Quit();
+  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+  ZEN_CHECK_NEAR(double(count), 5, 4); // fifteen back from the twentieth, or a few more
+}
+
+ZEN_TEST("a run in which somebody went back in time ends the same when it is done again") {
+  struct Counts : GameState {
+    int count = 0, jumps = 0;
+    ZEN_KEEP(count, jumps);
+    Counts() { root.add<Text>("Counting"); }
+    void update(double) override { ++count, jumps += input.pressed(Key::J); }
+  };
+  const Folder folder;
+  const fs::path file = folder.path / "back.run";
+  const auto options = [&] {
+    Player::Options o = built_in<Counts>(folder);
+    o.width = 1400, o.height = 600;
+    o.after = 2;
+    return o;
+  };
+  const auto ended = [](Player& player) {
+    player.run();
+    const Kept now = player.now();
+    return std::pair{now.at("states/0/kept/count")->as_whole().value_or(0), now.at("states/0/kept/jumps")->as_whole().value_or(0)};
+  };
+  Player::Options first = options();
+  first.recipe = Recipe{};
+  first.workbench = true;
+  first.record = file;
+  first.script = {key(0.2, Key::J), {0.4, {}, "Counting"}, key(0.45, Key::J), {0.6, {}, "Back"}, {0.65, {}, "Back"},
+                  {0.7, {}, "Back"}, {0.8, {}, "Play"}, {1, {}, "Counting"}, key(1.1, Key::J)};
+  Player played(std::move(first));
+  const auto [count, jumps] = ended(played);
+  Player::Options again = options();
+  again.replay = file;
+  Player replayed(std::move(again));
+  const auto [count_again, jumps_again] = ended(replayed);
+  ZEN_CHECK(count > 60 && jumps == 3);
+  ZEN_CHECK_SAME(count_again, count);
+  ZEN_CHECK_SAME(jumps_again, jumps);
+}

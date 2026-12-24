@@ -1,5 +1,6 @@
 #include <zengine/ui/interface.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <typeinfo>
@@ -44,8 +45,10 @@ void Interface::focus(Component* c, bool by_keys) {
   _focused = c;
   _by_keys = by_keys;
   if (!c || !by_keys) return;
+  // From the inside out: each shows where the one within it will have brought the part.
+  Rectangle there = c->box().grown(8);
   for (Layout* l = c->parent(); l; l = l->parent()) {
-    if (auto* scroll = dynamic_cast<ScrollView*>(l)) scroll->reveal(c->box().grown(8));
+    if (auto* scroll = dynamic_cast<ScrollView*>(l)) there = scroll->bring(there);
   }
 }
 
@@ -55,6 +58,7 @@ Component* Interface::hit(Component& c, Vector2 where, bool telling) const {
   if (!c._shown) return nullptr;
   auto* layout = dynamic_cast<Layout*>(&c);
   if (layout && (!layout->clips() || c._box.contains(where))) {
+    if (layout->over_all(where)) return &c;
     // The last drawn is on top, so it is asked first.
     for (std::size_t i = layout->_children.size(); i-- > 0;) {
       if (Component* found = hit(*layout->_children[i], where, telling)) return found;
@@ -178,6 +182,11 @@ void Interface::hover(Component* c) {
   for (Component* now = c; now; now = now->_parent) now->_hovered = true;
 }
 
+void Interface::let_go_of_mouse() {
+  hover(nullptr);
+  _held = _telling = nullptr;
+}
+
 void Interface::handle(const Input& raw, Input& left) {
   _buried.clear();
   _mouse = raw.mouse();
@@ -272,7 +281,17 @@ void Interface::handle(const Input& raw, Input& left) {
     left.take_keys();
     return;
   }
-  if (Component* c = with_key(raw, _root)) {
+  // What has the keyboard is clicked by these, and an open menu is gone through by the arrows,
+  // before either is a button's own key.
+  static constexpr Key clicks[] = {Key::Enter, Key::PadEnter, Key::Space};
+  static constexpr std::pair<Key, Vector2> ways[] = {{Key::Up, {0, -1}}, {Key::Down, {0, 1}},
+                                                     {Key::Left, {-1, 0}}, {Key::Right, {1, 0}}};
+  const bool in_menu = _open_menu && _focused && _focused->_parent == _open_menu;
+  const bool by_focus = _focused && (_by_keys || in_menu);
+  const auto pressed = [&](Key k) { return raw.pressed(k); };
+  const bool used = (by_focus && std::ranges::any_of(clicks, pressed)) ||
+                    (in_menu && std::ranges::any_of(ways, pressed, [](const auto& way) { return way.first; }));
+  if (Component* c = used ? nullptr : with_key(raw, _root)) {
     left.take(c->_key);
     click(*c);
     return;
@@ -289,16 +308,15 @@ void Interface::handle(const Input& raw, Input& left) {
       focus(all[next], true);
       left.take(Key::Tab);
     }
-  } else if (_focused && (_by_keys || (_open_menu && _focused->_parent == _open_menu))) {
-    for (const auto& [key, way] : {std::pair{Key::Up, Vector2{0, -1}}, {Key::Down, Vector2{0, 1}},
-                                   {Key::Left, Vector2{-1, 0}}, {Key::Right, Vector2{1, 0}}}) {
+  } else if (by_focus) {
+    for (const auto& [key, way] : ways) {
       if (raw.repeated(key)) {
         move_focus(way);
         left.take(key);
         return;
       }
     }
-    for (const Key key : {Key::Enter, Key::PadEnter, Key::Space}) {
+    for (const Key key : clicks) {
       if (raw.pressed(key)) {
         left.take(key);
         click(*_focused);
@@ -391,8 +409,17 @@ void Interface::lay_out(Vector2 size, double dt) {
 void Interface::draw(Graphics& g) {
   const auto letters = g.font(_theme->font);
   _root.draw_all(g);
-  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty())
-    g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty()) {
+    // The ring stands outside the box and is drawn over all, so it is cut off here where a scroll
+    // around the part cuts the part off, with room for the ring itself at the edge.
+    std::optional<Rectangle> seen;
+    for (const Layout* l = _focused->_parent; l; l = l->_parent)
+      if (l->clips()) seen = seen ? seen->common(l->_box) : l->_box;
+    if (!seen || seen->overlaps(_focused->_box)) {
+      const auto only = g.clipped(seen ? seen->grown(4) : Rectangle{{}, _size});
+      g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+    }
+  }
 
   const auto over = g.layer(1000);
   if (_focused && _focused->_shown && !_focused->popup().empty()) _focused->draw_popup(g);

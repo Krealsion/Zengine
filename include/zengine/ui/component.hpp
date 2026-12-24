@@ -318,8 +318,8 @@ protected:
   virtual double fit_height(double width) { return (void)width, 0; }
 
   /// The mouse goes down on it at `at`, moves while held, and is let go. Once it is hidden or
-  /// cannot be used it is no longer held, and hears nothing more of that press, not even
-  /// on_release: what lasts as long as the press asks held().
+  /// cannot be used, or another state is over its own, it is no longer held, and hears nothing more
+  /// of that press, not even on_release: what lasts as long as the press asks held().
   virtual void on_press(Vector2 at) { (void)at; }
   virtual void on_drag(Vector2 at) { (void)at; }
   virtual void on_release(Vector2 at) { (void)at; }
@@ -417,7 +417,7 @@ private:
   bool _shown = true, _enabled = true, _hovered = false;
   bool _placed = false; ///< it has had a place since it was made
   Color _background_now = colors::clear, _border_now = colors::clear;
-  double _solid_now = 1;
+  double _solid_now = 1, _rounded_now = 0;
   Vector2 _nudge_now;
   Rectangle _box;
   // What fit_width and fit_height last said. Laying out asks the same thing more than once.

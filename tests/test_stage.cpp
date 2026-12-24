@@ -700,3 +700,170 @@ ZEN_TEST("a value is changed while the game runs") {
   ZEN_CHECK_SAME(g.state<Play>()->at.x, 300.0);
   ZEN_CHECK_SAME(g.kept("at/x").as_number().value_or(0), 300.0);
 }
+
+ZEN_TEST("a key that a component used is not repeated to the game while it stays down") {
+  Input input;
+  const auto key = [](Event::Kind kind) { return std::vector<Event>{{kind, std::int64_t(Key::Enter)}}; };
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(input.repeated(Key::Enter));
+  input.take(Key::Enter);
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(!input.repeated(Key::Enter)); // it counts as up until it is pressed again
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  ZEN_CHECK(input.repeated(Key::Enter));
+}
+
+namespace {
+/// A button in the middle of a game that looks where the mouse is.
+class Aims : public GameState {
+public:
+  bool asked = false, over = false;
+  int clicks = 0;
+  Aims() {
+    root.add<Button>("Begin").size(fill(), fill()).shown_when([this] { return !asked; })
+        .on_click([this] { asked = true; });
+  }
+  void update(double) override {
+    over = input.mouse_over();
+    clicks += input.clicked();
+  }
+};
+} // namespace
+
+ZEN_TEST("the mouse is over the game again as soon as what covered it is gone, without moving") {
+  Rehearsal<Aims> g;
+  g.move_mouse({100, 100});
+  ZEN_CHECK(!g.state<Aims>()->over);
+  g.click("Begin");
+  g.step();
+  ZEN_CHECK(g.state<Aims>()->over);
+  ZEN_CHECK_SAME(g.state<Aims>()->clicks, 0); // the click that began it is still not the game's
+  g.state<Aims>()->asked = false;
+  g.step(2);
+  ZEN_CHECK(!g.state<Aims>()->over);
+}
+
+namespace {
+class Draws : public GameState {
+public:
+  double held = 0;
+  int doubled = 0;
+  ZEN_KEEP(held, doubled);
+  void update(double) override {
+    if (input.released(Key::Space)) held = input.held_for(Key::Space);
+    doubled += input.double_tapped(Key::Space);
+  }
+};
+} // namespace
+
+ZEN_TEST("a key is held for as many seconds as the game went on, however few pictures it made") {
+  for (const int times : {1, 2, 6}) { // updates for each picture: a slow machine makes more
+    StageCore stage(detail::KindOf<Draws>::it, {});
+    stage.begin({});
+    const auto step = [&](std::optional<Event::Kind> kind = {}) {
+      msg::Step s{.dt = 1.0 / 60, .times = times, .width = 960, .height = 600};
+      if (kind) s.events.push_back({std::int64_t(*kind), std::int64_t(Key::Space)});
+      stage.step(s);
+    };
+    const auto wait = [&](double seconds) {
+      for (int i = 0; i < int(std::lround(seconds * 60)) / times; ++i) step();
+    };
+    step(Event::Kind::KeyDown);
+    wait(1);
+    step(Event::Kind::KeyUp);
+    wait(0.5); // too long for a double tap
+    step(Event::Kind::KeyDown);
+    const auto kept = [&](const char* name) { return stage.kept().at(name)->as_number().value_or(-1); };
+    ZEN_CHECK_NEAR(kept("states/0/kept/held"), 1, 6.5 / 60);
+    ZEN_CHECK_SAME(kept("states/0/kept/doubled"), 0.0);
+  }
+}
+
+namespace {
+/// Another state comes over it by itself, while its button is held or the mouse rests on it.
+class Market : public GameState {
+public:
+  int bought = 0;
+  Component* buy = nullptr;
+  Market() {
+    buy = &root.add<Button>("Buy").tooltip("costs ten").on_click([this] { ++bought; });
+  }
+  void update(double) override {
+    waited = buy->hovered() ? waited + 1 : 0;
+    if (waited == 5) push<News>();
+  }
+
+private:
+  class News : public GameState {
+  public:
+    News() {
+      see_through = true;
+      root.add<Text>("Rain today").pin(Spot::Bottom);
+    }
+    void update(double) override {
+      if (input.pressed(Key::Escape)) pop();
+    }
+  };
+  int waited = 0;
+};
+} // namespace
+
+ZEN_TEST("a button held as another state comes over it is not clicked when that one goes") {
+  Rehearsal<Market> g;
+  const Vector2 on = g.state<Market>()->buy->box().center();
+  g.drag(on, on); // down for eight updates, and let go over the news
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.press(Key::Escape);
+  ZEN_CHECK_SAME(g.states(), 1);
+  g.step();
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 0);
+  g.click("Buy");
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 1);
+}
+
+ZEN_TEST("what a state says of the part under the mouse goes when another state is over it") {
+  Rehearsal<Market> g;
+  g.move_mouse(g.state<Market>()->buy->box().center());
+  g.step(10);
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.run(1);
+  ZEN_CHECK(g.sees("Rain today") && g.sees("Buy") && !g.sees("costs ten"));
+}
+
+namespace {
+class Calm : public GameState {
+public:
+  Calm() {
+    rests = true;
+    root.add<Button>("Buy").size(100, 40).tooltip("costs ten");
+  }
+};
+} // namespace
+
+ZEN_TEST("a state rests half a second after the player did something, however fast the display is") {
+  for (const int a_second : {50, 60, 144, 240}) {
+    loom::Switchboard bus;
+    auto made = std::make_unique<detail::Audience>();
+    detail::Audience& audience = *made;
+    const loom::WeaveId me = bus.register_weave(std::move(made), loom::emit_default_grant(audience),
+                                                std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+    const loom::WeaveId game = mount_stage<Stage<Calm>>(bus, role::game);
+    const auto tell = [&](const auto& m) {
+      bus.send(game, loom::Message(loom::to_value(m), me));
+      bus.drain_until_idle();
+    };
+    tell(msg::Begin{});
+    int steps = 0;
+    const auto step = [&](std::vector<msg::InputEvent> events = {}) {
+      tell(msg::Step{.dt = 1.0 / a_second, .width = 960, .height = 600, .events = std::move(events)});
+      ++steps;
+    };
+    step({{std::int64_t(Event::Kind::MouseMove), 0, 50, 20, ""}});
+    for (steps = 0; steps < 1000 && !audience.picture.rests;) step();
+    ZEN_CHECK_NEAR(double(steps) / a_second, 0.5, 0.05);
+    bool told = false; // the tooltip of what the mouse was left on is there by then
+    for (const Mark& m : read_ink(as_text(audience.picture.ink))) told |= m.text == "costs ten";
+    ZEN_CHECK(told);
+  }
+}

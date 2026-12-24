@@ -90,6 +90,9 @@ protected:
   /// Whether children outside its box can be seen or clicked.
   virtual bool clips() const { return false; }
   virtual void draw_over(Graphics& g) { (void)g; }
+  /// Whether the mouse, at `at`, is on something draw_over has drawn there: then it is this
+  /// layout's, whichever child is under it.
+  virtual bool over_all(Vector2 at) const { return (void)at, false; }
 
   /// A child put exactly at `box`, given that much space for its own ranges first.
   void place_child(Component& c, const Rectangle& box);
@@ -171,10 +174,15 @@ protected:
   bool clips() const override { return true; }
   void place(const Rectangle& box) override;
   void draw_over(Graphics& g) override;
+  bool over_all(Vector2 at) const override { return bar(false).contains(at) || bar(true).contains(at); }
   void keep(Keeper& k) override { k("scrolled", _target), k("shown_at", _offset); }
 
 private:
+  friend class Interface;
   Rectangle bar(bool across) const;
+  /// As reveal; and where that part of the window will be once this has come to rest, as far as it
+  /// is seen then.
+  Rectangle bring(const Rectangle& box);
 
   Vector2 _offset, _target, _content;
   bool _sideways;
@@ -219,7 +227,9 @@ public:
   int last_built() const { return _rows.empty() ? -1 : _rows.rbegin()->first; }
 
 protected:
-  double fit_width(double widest) override { return widest; }
+  /// All the room there is; and where there is no end to it, in a scroll that goes sideways, as wide
+  /// as the widest of the rows built now.
+  double fit_width(double widest) override;
   double fit_height(double width) override;
   void place(const Rectangle& box) override;
 
