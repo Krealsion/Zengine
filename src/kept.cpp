@@ -1,8 +1,10 @@
 #include <zengine/kept.hpp>
 
 #include <bit>
+#include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <format>
 
 namespace zen {
@@ -58,40 +60,11 @@ struct ByteReader {
 
 enum Tag : std::uint8_t { Nothing, No, Yes, Whole, Number, Text, List, Map };
 
-void write(std::string& out, const Kept& k) {
-  if (k.is_nothing()) {
-    out.push_back(Nothing);
-  } else if (k.is_bool()) {
-    out.push_back(*k.as_bool() ? Yes : No);
-  } else if (k.is_whole()) {
-    const std::int64_t v = *k.as_whole();
-    out.push_back(Whole);
-    put_count(out, (std::uint64_t(v) << 1) ^ std::uint64_t(v >> 63)); // small for small negatives
-  } else if (k.is_number()) {
-    out.push_back(Number);
-    const auto bits = std::bit_cast<std::uint64_t>(*k.as_number());
-    for (int i = 0; i < 8; ++i) out.push_back(char((bits >> (8 * i)) & 0xff));
-  } else if (const std::string* text = k.as_text()) {
-    out.push_back(Text);
-    put_count(out, text->size());
-    out += *text;
-  } else if (const Kept::List* list = k.list()) {
-    out.push_back(List);
-    put_count(out, list->size());
-    for (const Kept& each : *list) write(out, each);
-  } else if (const Kept::Map* map = k.map()) {
-    out.push_back(Map);
-    put_count(out, map->size());
-    for (const auto& [name, each] : *map) {
-      put_count(out, name.size());
-      out += name;
-      write(out, each);
-    }
-  }
-}
+/// How many places to make at once. Bytes from outside may say that any number follows.
+std::size_t fits(std::uint64_t many) { return std::size_t(std::min<std::uint64_t>(many, 256)); }
 
-Kept read(ByteReader& in, int depth) {
-  if (depth > deepest) in.ok = false;
+Kept read(ByteReader& in, int depth, int most = deepest) {
+  if (depth > most) in.ok = false;
   if (!in.ok) return {};
   switch (in.byte()) {
   case Nothing: return {};
@@ -110,21 +83,199 @@ Kept read(ByteReader& in, int depth) {
   case List: {
     const std::uint64_t n = in.count();
     Kept::List out;
-    for (std::uint64_t i = 0; in.ok && i < n; ++i) out.push_back(read(in, depth + 1));
+    out.reserve(fits(n));
+    for (std::uint64_t i = 0; in.ok && i < n; ++i) out.push_back(read(in, depth + 1, most));
     return Kept(std::move(out));
   }
   case Map: {
     const std::uint64_t n = in.count();
     Kept::Map out;
+    out.reserve(fits(n));
     for (std::uint64_t i = 0; in.ok && i < n; ++i) {
       std::string name = in.text();
-      out.emplace_back(std::move(name), read(in, depth + 1));
+      out.emplace_back(std::move(name), read(in, depth + 1, most));
     }
     return Kept(std::move(out));
   }
   default: in.ok = false; return {};
   }
 }
+
+} // namespace
+
+// ---- bytes, with no tree ----
+
+detail::KeptWriter::KeptWriter(std::size_t about) {
+  char* const to = grow(about + 3);
+  std::memcpy(to, "ZK1", 3);
+  _at = to + 3;
+}
+
+char* detail::KeptWriter::grow(std::size_t bytes) {
+  const std::size_t now = _at ? written() : 0;
+  _out.resize(std::max<std::size_t>({now + bytes, _out.size() * 2, 1024}));
+  _from = reinterpret_cast<char*>(_out.data()), _at = _from + now, _end = _from + _out.size();
+  return _at;
+}
+
+void detail::KeptWriter::count(std::uint64_t n) {
+  char* to = room(10);
+  for (; n >= 0x80; n >>= 7) *to++ = char((n & 0x7f) | 0x80);
+  *to++ = char(n);
+  _at = to;
+}
+
+void detail::KeptWriter::yes(bool v) {
+  *room(1) = char(v ? Yes : No);
+  ++_at;
+}
+
+void detail::KeptWriter::whole(std::int64_t v) {
+  const std::uint64_t n = (std::uint64_t(v) << 1) ^ std::uint64_t(v >> 63); // small for small negatives
+  char* const to = room(11);
+  to[0] = char(Whole);
+  if (n >= 0x80) return void((++_at, count(n)));
+  to[1] = char(n); // as most of them are
+  _at = to + 2;
+}
+
+void detail::KeptWriter::number(double v) {
+  char* const to = room(9);
+  to[0] = char(Number);
+  auto bits = std::bit_cast<std::uint64_t>(v);
+  if constexpr (std::endian::native == std::endian::big) bits = std::byteswap(bits);
+  std::memcpy(to + 1, &bits, 8);
+  _at = to + 9;
+}
+
+void detail::KeptWriter::key(std::string_view name) {
+  count(name.size());
+  if (name.empty()) return;
+  std::memcpy(room(name.size()), name.data(), name.size());
+  _at += name.size();
+}
+
+void detail::KeptWriter::point(double x, double y) {
+  char* const to = room(24);
+  const auto put = [&](std::size_t at, char name, double v) {
+    to[at] = 1, to[at + 1] = name, to[at + 2] = char(Number);
+    auto bits = std::bit_cast<std::uint64_t>(v);
+    if constexpr (std::endian::native == std::endian::big) bits = std::byteswap(bits);
+    std::memcpy(to + at + 3, &bits, 8);
+  };
+  to[0] = char(Map), to[1] = 2;
+  put(2, 'x', x), put(13, 'y', y);
+  _at = to + 24;
+}
+
+void detail::KeptWriter::text(std::string_view v) {
+  *room(1) = char(Text);
+  ++_at;
+  key(v); // written alike: how long it is, and its letters
+}
+
+void detail::KeptWriter::tree(const Kept& v) {
+  if (v.is_nothing()) *room(1) = char(Nothing), ++_at;
+  else if (const auto yes_ = v.as_bool()) yes(*yes_);
+  else if (v.is_whole()) whole(*v.as_whole());
+  else if (const std::string* words = v.as_text()) text(*words);
+  else if (const Kept::List* l = v.list()) {
+    list(l->size());
+    for (const Kept& each : *l) tree(each);
+  } else if (const Kept::Map* m = v.map()) {
+    map(m->size());
+    for (const auto& [name, each] : *m) key(name), tree(each);
+  } else {
+    number(*v.as_number());
+  }
+}
+
+void detail::KeptWriter::list(std::size_t many) {
+  *room(1) = char(List);
+  ++_at;
+  count(many);
+}
+
+void detail::KeptWriter::map(std::size_t many) {
+  *room(1) = char(Map);
+  ++_at;
+  count(many);
+}
+
+detail::KeptWriter::Open detail::KeptWriter::open() {
+  char* const to = room(2);
+  to[0] = char(Map), to[1] = 0; // its count, which nearly always fits in one
+  _at = to + 2;
+  Open map;
+  map.at = written() - 1, map.first = _names.size();
+  return map;
+}
+
+std::size_t detail::KeptWriter::Name::letters() const {
+  std::size_t length = 1;
+  for (std::uint32_t left = size; left >= 0x80; left >>= 7) ++length;
+  return at + length;
+}
+
+void detail::KeptWriter::name(Open& map, const KeptName& name) {
+  // Names that have the same bit are told apart by their sums, and by their letters only where
+  // those are the same too.
+  std::uint64_t& some = map.some[name.sum >> 30];
+  const std::uint64_t bit = std::uint64_t(1) << ((name.sum >> 24) & 63);
+  map.again = 0;
+  if (some & bit) {
+    for (std::size_t i = map.first; i < _names.size() && !map.again; ++i)
+      if (_names[i].sum == name.sum && std::string_view(_from + _names[i].letters(), _names[i].size) == name.view()) map.again = i - map.first + 1;
+  }
+  some |= bit;
+  if (map.again) return void(map.again_at = written()); // its value alone, to go where the old one is
+  _names.push_back({name.sum, name.size, written()});
+  key(name);
+}
+
+void detail::KeptWriter::replace(Open& map) {
+  const std::size_t i = map.first + std::exchange(map.again, 0) - 1, end = written();
+  const std::string fresh(_from + map.again_at, end - map.again_at);
+  // The old value stands from the end of its name to where the next name begins.
+  const std::size_t from = _names[i].letters() + _names[i].size;
+  const std::size_t to = i + 1 < _names.size() ? _names[i + 1].at : map.again_at;
+  const auto place = [&](std::size_t at) { return _out.begin() + std::ptrdiff_t(at); };
+  _out.resize(map.again_at);
+  _out.insert(_out.erase(place(from), place(to)), fresh.begin(), fresh.end());
+  for (std::size_t later = i + 1; later < _names.size(); ++later) _names[later].at = _names[later].at - (to - from) + fresh.size();
+  _from = reinterpret_cast<char*>(_out.data()), _at = _end = _from + _out.size();
+}
+
+void detail::KeptWriter::unname(Open& map) {
+  if (std::exchange(map.again, 0)) return void(_at = _from + map.again_at);
+  _at = _from + _names.back().at;
+  _names.pop_back(); // its bit stays, which costs a look and nothing else
+}
+
+void detail::KeptWriter::close(const Open& map) {
+  std::uint64_t many = _names.size() - map.first;
+  _names.resize(map.first);
+  if (many < 0x80) return void(_from[map.at] = char(many));
+  std::string whole;
+  put_count(whole, many);
+  const std::size_t more = whole.size() - 1, end = written();
+  char* const to = room(more) - (end - map.at);
+  std::memmove(to + 1 + more, to + 1, end - map.at - 1);
+  std::memcpy(to, whole.data(), whole.size());
+  _at += more;
+}
+
+std::vector<std::uint8_t> detail::KeptWriter::bytes() {
+  _out.resize(written());
+  return std::move(_out);
+}
+
+Kept detail::KeptWriter::tree() const {
+  ByteReader in{std::string_view(_from, written()).substr(3)};
+  return read(in, 0, 1 << 30); // its own, however deep
+}
+
+namespace {
 
 // ---- text ----
 
@@ -403,9 +554,10 @@ void Kept::push(Kept v) {
 }
 
 std::string Kept::to_bytes() const {
-  std::string out = "ZK1";
-  write(out, *this);
-  return out;
+  detail::KeptWriter out;
+  out.tree(*this);
+  const std::vector<std::uint8_t> all = out.bytes();
+  return {reinterpret_cast<const char*>(all.data()), all.size()};
 }
 
 std::optional<Kept> Kept::from_bytes(std::string_view bytes) {

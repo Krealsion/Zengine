@@ -39,7 +39,7 @@ PlainStage::PlainStage(const detail::StateKind& first, Window window) : _core(fi
 }
 PlainStage::~PlainStage() = default;
 loom::Value PlainStage::snapshot() const {
-  return loom::to_value(msg::Held{as_bytes(_core.snapshot())});
+  return detail::held_value(_core.held());
 }
 void PlainStage::revive(const loom::Value& v) {
   _core.revive(as_text(loom::from_value<msg::Held>(v).kept));
@@ -117,7 +117,7 @@ void GameState::stop_sound(const std::string& channel) {
 void GameState::save_game(const std::string& name) {
   const std::string slot = whole_text(name);
   if (slot.empty()) return complain("save_game was given no name, so nothing was saved.");
-  std::string bytes = _stage.kept().to_bytes();
+  std::string bytes = _stage.kept_bytes();
   send([slot, kept = as_bytes(bytes)](loom::Mail& m) {
     m.send_to_role(role::shelf, msg::Save{slot, kept});
   });
@@ -498,34 +498,43 @@ void StageCore::note_remembered() {
 
 Kept StageCore::kept() const {
   if (_unmade) return *_unmade;
-  Kept out(Kept::Map{});
-  Kept::List states;
+  detail::KeptWriter to;
+  Keeper all(to);
+  write_kept(all);
+  all.close();
+  return to.tree();
+}
+
+std::string StageCore::kept_bytes() const {
+  if (_unmade) return _unmade->to_bytes();
+  detail::KeptWriter to;
+  Keeper all(to);
+  write_kept(all);
+  all.close();
+  return std::string(as_text(to.bytes()));
+}
+
+void StageCore::write_kept(Keeper& to) const {
+  // Straight into bytes: a game in a box is put down after each step it takes.
+  to._to->name(*to._map, "states");
+  to._to->list(_stack.size());
   const GameState* below = nullptr;
   for (const auto& s : _stack) {
-    Kept each(Kept::Map{});
-    each["is"] = s->_kind->name;
-    each["time"] = s->_time;
+    Keeper each(*to._to);
+    each("is", s->_kind->name);
+    each("time", s->_time);
     // Only what making it again would not give it: what the code says of a theme is the code's.
-    if (s->_theme_given != (below ? below->theme : Theme{})) each["begins"] = Keeper::save(s->_theme_given);
-    if (s->theme != s->_theme_made) each["theme"] = Keeper::save(s->theme);
+    if (s->_theme_given != (below ? below->theme : Theme{})) each("begins", s->_theme_given);
+    if (s->theme != s->_theme_made) each("theme", s->theme);
     below = s.get();
-    Kept own(Kept::Map{}), ui(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    s->_kind->keep(*s, k);
-    s->_kind->remember(*s, k);
-    Keeper u = Keeper::saving(ui);
-    s->_interface.keep(u);
-    each["kept"] = std::move(own);
-    each["ui"] = std::move(ui);
-    states.push_back(std::move(each));
+    each.inside("kept", [&](Keeper& k) { s->_kind->keep(*s, k), s->_kind->remember(*s, k); });
+    each.inside("ui", [&](Keeper& k) { s->_interface.keep(k); });
+    each.close();
   }
-  out["states"] = std::move(states);
-  Keeper k = Keeper::saving(out);
-  k("random", const_cast<Random&>(_random));
-  k("raw", const_cast<Input&>(_raw));
-  k("input", const_cast<Input&>(_input));
-  k("clock", const_cast<WallClock&>(_wall_clock));
-  return out;
+  to("random", _random);
+  to("raw", _raw);
+  to("input", _input);
+  to("clock", _wall_clock);
 }
 
 void StageCore::take_back(const Kept& from, bool input_too) {
@@ -646,14 +655,29 @@ void StageCore::change(const std::string& path, std::string_view kept) {
   });
 }
 
-std::string StageCore::snapshot() const {
-  Kept out = kept();
-  out["assets"] = _asset_folder;
-  out["width"] = _size.x;
-  out["height"] = _size.y;
-  out["trouble"] = _trouble;
-  if (!out.find("memory")) out["memory"] = memory(); // it is there when the game waits to be made
-  return out.to_bytes();
+loom::Bytes StageCore::held() const {
+  if (_unmade) {
+    Kept out = *_unmade;
+    out["assets"] = _asset_folder;
+    out["width"] = _size.x;
+    out["height"] = _size.y;
+    out["trouble"] = _trouble;
+    if (!out.find("memory")) out["memory"] = memory(); // it is there when the game waits to be made
+    return as_bytes(out.to_bytes());
+  }
+  detail::KeptWriter to(_kept_size + _kept_size / 16);
+  Keeper all(to);
+  write_kept(all);
+  all("assets", _asset_folder);
+  all("width", _size.x);
+  all("height", _size.y);
+  all("trouble", _trouble);
+  const Kept memory_now = memory();
+  all("memory", memory_now);
+  all.close();
+  loom::Bytes out = to.bytes();
+  _kept_size = out.size();
+  return out;
 }
 
 void StageCore::revive(std::string_view bytes) {

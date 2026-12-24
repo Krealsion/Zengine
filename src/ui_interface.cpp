@@ -466,27 +466,32 @@ void Interface::draw_boxes(Graphics& g) const {
   g.draw_text(words, {x + 6, y + 2}, 14, colors::white);
 }
 
-void Interface::keep(Component& c, const std::string& path, Kept* into, const Kept* from) {
+void Interface::keep(Component& c, std::string& path, Keeper* into, const Kept* from) {
   if (into) {
-    Kept own(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    c.keep(k);
-    if (!own.map()->empty()) (*into)[path] = std::move(own);
+    into->inside(path, [&](Keeper& k) { c.keep(k); }, false);
   } else if (const Kept* own = from->find(path)) {
     Keeper k = Keeper::loading(*own);
     c.keep(k);
   }
   if (auto* layout = dynamic_cast<Layout*>(&c)) {
-    for (std::size_t i = 0; i < layout->_children.size(); ++i)
-      keep(*layout->_children[i], path + "." + std::to_string(i), into, from);
+    const std::size_t length = path.size();
+    for (std::size_t i = 0; i < layout->_children.size(); ++i) {
+      path += '.', path += std::to_string(i);
+      keep(*layout->_children[i], path, into, from);
+      path.resize(length);
+    }
   }
 }
 
 void Interface::keep(Keeper& k) {
-  Kept parts(Kept::Map{});
-  if (k.is_saving()) keep(_root, "root", &parts, nullptr);
-  k("parts", parts);
-  if (!k.is_saving()) keep(_root, "root", nullptr, &parts);
+  std::string path = "root";
+  if (k.is_saving()) {
+    k.inside("parts", [&](Keeper& parts) { keep(_root, path, &parts, nullptr); });
+  } else {
+    Kept parts(Kept::Map{});
+    k("parts", parts);
+    keep(_root, path, nullptr, &parts);
+  }
 
   // Focus is kept as the component's place among those that can have it.
   std::vector<Component*> all;

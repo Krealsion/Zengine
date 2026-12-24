@@ -176,3 +176,65 @@ ZEN_TEST("a large number in short is what it is, and never one hundredth less") 
   ZEN_CHECK_SAME(in_short(999999999999999.0), std::string("999.99 trillion"));
   ZEN_CHECK_SAME(in_short(1e15), std::string("1.00 quadrillion"));
 }
+
+namespace {
+/// Keeps by hand: a name that comes again, one that is no longer there when it is, and many.
+struct ByHand {
+  std::string first = "one";
+  int second = 2;
+  std::vector<int> many;
+  void zen_keep(Keeper& k) {
+    k("a", first), k("b", second), k("c", second);
+    k("b", first); // instead of the number, and where that was
+    k("a", second);
+    for (std::size_t i = 0; i < many.size(); ++i) k(("m" + std::to_string(i)).c_str(), many[i]);
+  }
+};
+/// Its line names one thing twice.
+struct Again {
+  int a = 1, b = 2;
+  ZEN_KEEP(a, b, a);
+};
+std::string in_hex(std::string_view bytes) {
+  std::string out;
+  for (const char c : bytes) out += std::format("{:02x}", std::uint8_t(c));
+  return out;
+}
+} // namespace
+
+ZEN_TEST("what is kept is written in the same bytes as ever, so what was kept before is still read") {
+  Everything a;
+  a.yes = true, a.whole = -12, a.big = 1ull << 40, a.real = 1.5f, a.words = "he said \"hi\"";
+  a.foes = {{{1, 2}, 300, Mood::Cross}}, a.flags = {true, false}, a.maybe = Vector2{-7, 0.1};
+  a.counts = {{"gold", 3}}, a.both = {1, "two"}, a.color = {1, 2, 3, 4}, a.box = {1, 2, 3, 4};
+  a.timer = Timer(3);
+  // Written down once, by the Zengine that first had these kinds, and not to be written anew.
+  const std::string then =
+      "5a4b31070e03796573020577686f6c6503170362696703808080808040047265616c04000000000000f83f05"
+      "776f726473050c68652073616964202268692204666f6573060107030261740702017804000000000000f03f"
+      "0179040000000000000040066865616c746803d804046d6f6f64030205666c61677306020201057468726565"
+      "0603030003000300056d61796265060107020178040000000000001cc00179049a9999999999b93f06636f75"
+      "6e7473060106020504676f6c64030604626f746806020302050374776f05636f6c6f72070403726564030205"
+      "677265656e030404626c7565030605616c706861030803626f780704017804000000000000f03f0179040000"
+      "000000000040057769647468040000000000000840066865696768740400000000000010400574696d657207"
+      "03075f6c656e677468040000000000000840075f706173736564040000000000000000075f70617573656401";
+  ZEN_CHECK_SAME(in_hex(kept_of(a).to_bytes()), then);
+  ByHand few;
+  ZEN_CHECK_SAME(in_hex(kept_of(few).to_bytes()), std::string("5a4b31070301610304016205036f6e6501630304"));
+}
+
+ZEN_TEST("a struct that keeps by hand may name one thing twice, and more than a byte can count") {
+  ByHand a;
+  for (int i = 0; i < 300; ++i) a.many.push_back(i * i);
+  const Kept k = kept_of(std::vector<ByHand>{a, a});
+  ZEN_CHECK(Kept::from_bytes(k.to_bytes()) == k);
+  const Kept twice = kept_of(Again{});
+  ZEN_CHECK(twice.map() && twice.map()->size() == 2 && Kept::from_bytes(twice.to_bytes()) == twice);
+  for (const char* which : {"0", "1"}) {
+    const Kept* one = k.at(which);
+    ZEN_CHECK(one && one->map() && one->map()->size() == 303);
+    ZEN_CHECK(one && one->map()->at(0) == std::pair(std::string("a"), Kept(2)));
+    ZEN_CHECK(one && one->map()->at(1) == std::pair(std::string("b"), Kept("one")));
+    ZEN_CHECK(one && one->map()->at(302) == std::pair(std::string("m299"), Kept(299 * 299)));
+  }
+}
