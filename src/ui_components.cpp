@@ -485,14 +485,28 @@ double DropDown::fit_width(double) {
 }
 double DropDown::fit_height(double) { return font()->line_height(theme().text_size); }
 double DropDown::row_height() const { return std::round(font()->line_height(theme().text_size) + 12); }
-int DropDown::shown_rows() const { return std::min(8, int(_now.size())); }
+
+DropDown::Room DropDown::room() const {
+  const int most = std::min(8, int(_now.size()));
+  const double under = (ui() ? ui()->size().y : 1e9) - box().bottom() - 4, over = box().y - 4;
+  const auto fit = [&](double room) { return int(std::floor((room - 8) / row_height())); };
+  const bool below = fit(under) >= most || (fit(over) < most && under >= over);
+  return {below, std::min(most, std::max(1, fit(below ? under : over)))};
+}
+
+int DropDown::shown_rows() const { return room().rows; }
+
+void DropDown::go_to(int row) {
+  const int shown = shown_rows();
+  _first = std::clamp(row - std::min(3, shown / 2), 0, std::max(0, int(_now.size()) - shown));
+}
 
 Rectangle DropDown::popup() const {
   if (!_open || _now.empty()) return {};
-  const double tall = row_height() * shown_rows() + 8;
+  const Room r = room();
+  const double tall = row_height() * r.rows + 8;
   const Rectangle& b = box();
-  const bool below = b.bottom() + 4 + tall <= (ui() ? ui()->size().y : 1e9) || b.y - 4 - tall < 0;
-  return {b.x, below ? b.bottom() + 4 : b.y - 4 - tall, b.width, tall};
+  return {b.x, r.below ? b.bottom() + 4 : b.y - 4 - tall, b.width, tall};
 }
 
 int DropDown::row_at(Vector2 at) const {
@@ -516,7 +530,7 @@ void DropDown::on_press(Vector2 at) {
     _opened_now = !_open;
     _open = !_open;
     _over = _get();
-    _first = std::clamp(_over - 3, 0, std::max(0, int(_now.size()) - shown_rows()));
+    go_to(_over);
   }
 }
 
@@ -546,7 +560,7 @@ bool DropDown::on_keys(const Input& input) {
     if (!enter) return false;
     _open = true;
     _over = std::max(0, _get());
-    _first = std::clamp(_over - 3, 0, std::max(0, int(_now.size()) - shown_rows()));
+    go_to(_over);
     return true;
   }
   const int by = int(input.repeated(Key::Down)) - int(input.repeated(Key::Up));
@@ -575,6 +589,8 @@ void DropDown::draw(Graphics& g) {
 void DropDown::draw_popup(Graphics& g) {
   const Theme& t = theme();
   const Rectangle p = popup();
+  // The box may have moved since the list was read, and more rows may fit where it is now.
+  _first = std::clamp(_first, 0, std::max(0, int(_now.size()) - shown_rows()));
   g.fill_shadow(p.moved({0, 5}), colors::black.faded(0.4), 18, t.rounded);
   g.fill_rectangle(p, t.panel, t.rounded * 0.75);
   g.draw_rectangle(p, t.line, 1, t.rounded * 0.75);

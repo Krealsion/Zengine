@@ -444,7 +444,16 @@ private:
   void refresh() override;
   void choose(int i);
   double row_height() const;
+  /// Where the open list goes and how many rows of it are seen at once: 8, or as many as there is
+  /// room for on the side with the most of it.
+  struct Room {
+    bool below = true;
+    int rows = 0;
+  };
+  Room room() const;
   int shown_rows() const;
+  /// Have this row among those that are seen.
+  void go_to(int row);
   int row_at(Vector2 at) const;
   Live<Choices> _choices;
   Choices _now;

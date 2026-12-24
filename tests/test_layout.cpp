@@ -1345,3 +1345,62 @@ ZEN_TEST("a fold is opened and closed from the keyboard too") {
   h.keys({Key::Enter});
   ZEN_CHECK(!open);
 }
+
+ZEN_TEST("every row of an open list can be seen and clicked, however little room there is") {
+  for (const double above : {0.0, 60.0, 130.0, 200.0, 255.0}) {
+    Screen s;
+    Choices all;
+    for (int i = 0; i < 12; ++i) all.push_back("choice " + std::to_string(i));
+    int chosen = 6;
+    s.root.add<Space>().height(above);
+    auto& drop = s.root.add<DropDown>(&all, &chosen);
+    s.laid();
+    Hands h{s};
+    const auto rows = [&] {
+      Graphics g({400, 300}, &s.assets);
+      s.ui.draw(g);
+      std::map<std::string, Rectangle> out; // of the list, which is drawn over all else
+      for (const Mark& m : read_ink(g.take_ink()))
+        if (m.kind == Mark::Kind::Text && m.layer > 0) out[m.text] = m.covers();
+      return out;
+    };
+    for (int i = 0; i < 12; ++i) {
+      h.drag(drop.box().center(), drop.box().center());
+      const auto open = rows();
+      ZEN_CHECK(open.contains(all[std::size_t(chosen)])); // it opens where the chosen one is
+      for (const auto& [words, box] : open) ZEN_CHECK(box.top() >= 0 && box.bottom() <= 300);
+      const std::string& wanted = all[std::size_t(i)];
+      const Vector2 on = open.begin()->second.center();
+      for (int k = 0; k < 12 && !rows().contains(wanted); ++k)
+        h.frame({at(Event::Kind::MouseMove, on), {Event::Kind::Wheel, 0, {0, i < chosen ? 1.0 : -1.0}}});
+      const auto now = rows();
+      ZEN_CHECK(now.contains(wanted));
+      if (!now.contains(wanted)) return;
+      const Vector2 row = now.at(wanted).center();
+      h.drag(row, row);
+      ZEN_CHECK_SAME(chosen, i);
+    }
+  }
+}
+
+ZEN_TEST("an open list at its end is still within its rows when its box moves to where there is more room") {
+  Screen s;
+  Choices all(12, "choice");
+  int chosen = 11;
+  double above = 130;
+  auto& drop = s.root.add<DropDown>(&all, &chosen).nudge([&] { return Vector2{0, above}; });
+  s.laid();
+  Hands h{s};
+  h.drag(drop.box().center(), drop.box().center());
+  const auto rows = [&] {
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    int out = 0;
+    for (const Mark& m : read_ink(g.take_ink())) out += m.kind == Mark::Kind::Text && m.layer > 0;
+    return out;
+  };
+  const int before = rows();
+  above = 0;
+  s.laid();
+  ZEN_CHECK(before < 5 && rows() > before && rows() <= 8);
+}
