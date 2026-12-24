@@ -700,3 +700,16 @@ ZEN_TEST("a value is changed while the game runs") {
   ZEN_CHECK_SAME(g.state<Play>()->at.x, 300.0);
   ZEN_CHECK_SAME(g.kept("at/x").as_number().value_or(0), 300.0);
 }
+
+ZEN_TEST("a key that a component used is not repeated to the game while it stays down") {
+  Input input;
+  const auto key = [](Event::Kind kind) { return std::vector<Event>{{kind, std::int64_t(Key::Enter)}}; };
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(input.repeated(Key::Enter));
+  input.take(Key::Enter);
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(!input.repeated(Key::Enter)); // it counts as up until it is pressed again
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  ZEN_CHECK(input.repeated(Key::Enter));
+}

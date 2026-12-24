@@ -109,7 +109,11 @@ void Input::step(double dt, const std::vector<Event>& events) {
     const auto button = [&]() -> Button& { return _buttons[slot(Mouse(e.which))]; };
     switch (e.kind) {
     case Event::Kind::KeyDown: press(key()); break;
-    case Event::Kind::KeyAgain: key().again = true; break;
+    case Event::Kind::KeyAgain:
+      // The keyboard goes on repeating a key that was used up, or let go for the player when another
+      // window came: it counts as up until it is pressed again.
+      key().again = key().down;
+      break;
     case Event::Kind::KeyUp: release(key()); break;
     case Event::Kind::MouseDown:
       _mouse = e.where;
