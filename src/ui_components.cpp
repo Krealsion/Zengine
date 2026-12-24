@@ -190,7 +190,11 @@ void CheckBox::draw(Graphics& g) {
 // ---- slider ----
 
 void Slider::set(double v) {
-  if (_step > 0) v = _low + std::round((v - _low) / _step) * _step;
+  if (_step > 0) {
+    // The last step may lie before the high end. A little over, for one a double says as 2.99999.
+    const double last = std::floor((_high - _low) / _step + 1e-9);
+    v = _low + std::min(std::round((v - _low) / _step), last) * _step;
+  }
   v = std::clamp(v, _low, _high);
   if (v == _get()) return;
   _set(v);

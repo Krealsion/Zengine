@@ -1226,3 +1226,28 @@ ZEN_TEST("what fits and some pixels more has those pixels in a layout that fits 
   ZEN_CHECK_SAME(grid.box().height, tall.box().height);
   ZEN_CHECK_SAME(tall.box().height, wide.box().height);
 }
+
+ZEN_TEST("a slider with steps stops at the last of them, and not between") {
+  Screen s;
+  double value = 0;
+  int whole = 0;
+  auto& a = s.root.add<Slider>(&value, 0, 10).step(4);
+  auto& b = s.root.add<Slider>(&whole, 1, 20).step(5);
+  auto& c = s.root.add<Slider>(&value, 0, 0.3).step(0.1);
+  s.laid();
+  Hands h{s};
+  const auto to_the_end = [&](const Component& c) {
+    h.drag(c.box().center(), {c.box().right() + 50, c.box().center().y});
+  };
+  to_the_end(a);
+  ZEN_CHECK_SAME(value, 8.0);
+  to_the_end(b);
+  ZEN_CHECK_SAME(whole, 16);
+  a.focus();
+  h.keys({Key::Right});
+  ZEN_CHECK_SAME(value, 8.0);
+  h.keys({Key::Left});
+  ZEN_CHECK_SAME(value, 4.0);
+  to_the_end(c);
+  ZEN_CHECK_SAME(value, 0.3); // a step that a double cannot say is still the last
+}

@@ -195,7 +195,7 @@ public:
     width(220);
   }
 
-  /// Only multiples of this, counted from the low end.
+  /// Only multiples of this, counted from the low end: from 0 to 10 by 4 it stops at 0, 4 and 8.
   template <class Self> Self& step(this Self& self, double by) { return static_cast<Slider&>(self)._step = by, self; }
   template <class Self> Self& on_change(this Self& self, std::function<void(double)> what) {
     return static_cast<Slider&>(self)._on_change = std::move(what), self;
