@@ -43,6 +43,7 @@ A game includes `<zengine.hpp>`, which brings all of these but the last four.
 | `zengine/timer.hpp` | `Timer`, `ease` | [Values](values.md#time) |
 | `zengine/random.hpp` | `Random` | [Values](values.md#luck) |
 | `zengine/waker.hpp` | `Waker` | [States and the game](game-state.md#a-thread-of-its-own) |
+| `zengine/wall_clock.hpp` | `WallClock` | [States and the game](game-state.md#the-clock-on-the-wall) |
 | `zengine/words.hpp` | numbers as words, and steps through UTF-8 | [Values](values.md#numbers-as-words) |
 | `zengine/live.hpp` | `Live`, `Words` | [Values](values.md#live-values) |
 | `zengine/sound.hpp` | `Tone`, `Playing` | [States and the game](game-state.md#sound) |

@@ -4,6 +4,7 @@
 // game. While a game is being made it also watches its code, puts new code in as soon as it is
 // built, and remembers every moment of the last minute so that it can be gone back to.
 
+#include "clock.hpp"
 #include "screen.hpp"
 #include "shelf.hpp"
 #include "sounder.hpp"
@@ -67,6 +68,7 @@ public:
     std::vector<Event> script;
     std::filesystem::path record, replay;
     std::int64_t seed = 0;               ///< 0 takes one from the clock
+    std::optional<ClockSet> clock;       ///< what the clock on the wall says as it begins; nothing takes the machine's
     int width = 0, height = 0;
   };
 
@@ -103,6 +105,8 @@ private:
   void look_for_new_code();
   bool renew(Loaded& w);
   void begin();
+  /// Take the game to what it kept once: it knows then what it knew then.
+  void recall(const loom::Bytes& kept);
   template <class M>
   void tell(loom::WeaveId to, const M& m) {
     _bus.send(to, loom::Message(loom::to_value(m), _conductor_id));
@@ -148,6 +152,7 @@ private:
   std::deque<Moment> _moments;
   std::size_t _moments_size = 0;
   std::int64_t _seed = 0;
+  ClockTeller _clock;
 
   double _update_ms = 0, _draw_ms = 0;
   std::string _status;

@@ -24,7 +24,8 @@ A test goes on after a check fails. An exception that leaves a test fails it.
 
 `Rehearsal<First> game;` starts a game with that state, in a window of the size it asks for. A game
 that speaks with weaves is `Rehearsal<First, Hears<...>, Says<...>>`, as in its `ZEN_GAME`. Its luck
-begins at seed 1. It has no saves, nothing remembered, and no assets folder.
+begins at seed 1, and its clock on the wall says noon on the first of January 2026, a Thursday, in
+UTC. It has no saves, nothing remembered, and no assets folder.
 
 ### Time
 
@@ -32,6 +33,7 @@ begins at seed 1. It has no saves, nothing remembered, and no assets folder.
 |---|---|
 | `run(seconds)` | lets that much time go by, sixty updates to a second |
 | `step(updates)` | lets that many updates go by; one unless told |
+| `set_clock(here, ahead)` | what [`wall_clock`](game-state.md#the-clock-on-the-wall) says from the next update on, and how far that is ahead of UTC. It stands until it is set again |
 
 ### The player
 
@@ -57,6 +59,7 @@ Each of these takes an update or more, so the game has seen it when the call ret
 | `window_ways()`, `window_ways_said()` | how the window was last asked to stand, and how many times |
 | `trouble()` | what the game threw, or nothing |
 | `over()`, `states()` | whether it ended itself; how many states are on the stack |
+| `at_rest()` | whether the top state `rests`, and has settled |
 
 ### What the game keeps
 

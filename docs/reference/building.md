@@ -85,6 +85,7 @@ A game's program takes these. `--help` lists them.
 | `--workbench` | begins with the workbench open |
 | `--saves <folder>` | keeps saves there |
 | `--seed <number>` | begins the luck at that number, the same every time. Without it, the clock chooses; without a window, it is 1 |
+| `--clock <time>` | what [`wall_clock`](game-state.md#the-clock-on-the-wall) says as the game begins: `"2026-12-31 23:58"`, or with its second and how far it is ahead of UTC, `"2026-12-31 23:58:30+01:00"`. It goes on from there. Without it, the machine's own |
 | `--size <width>x<height>` | the window's size |
 | `--silent` | no sound |
 | `--record <file>`, `--replay <file>` | writes down everything the player does, and does it again |

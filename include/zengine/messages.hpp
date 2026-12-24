@@ -71,7 +71,9 @@ struct InputEvent {
 };
 
 /// To the game: move on by `times` updates of `dt` each, and draw. The events came since the last
-/// one. The same steps given to the same game always end in the same place.
+/// one, and among them, when it is another than the game was last told, what the clock on the wall
+/// says (zen::Event::Kind::Clock). The same steps given to the same game always end in the same place.
+/// One of no updates that comes before the Begin only tells the clock, for the first state's start().
 struct Step {
   std::int64_t number = 0;
   double dt = 0;
@@ -87,7 +89,7 @@ struct Picture {
   loom::Bytes ink; ///< what zen::read_ink reads
   std::int64_t cursor = 0;
   bool wants_words = false; ///< somebody is there to take the words the player types
-  bool rests = false;       ///< nothing will change until the player does something
+  bool rests = false;       ///< nothing will change until the player does something or the minute is another
   ZENGINE_SHAPE(Picture, "zengine.Picture", 1, ZEN_FIELDS(step, ink, cursor, wants_words, rests));
 };
 
