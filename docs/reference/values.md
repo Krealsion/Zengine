@@ -86,9 +86,17 @@ which go from the left: `Vector2{random.between(0, 9), random.between(0, 9)}`. W
 `std::string` is among what stands in them, Microsoft's compiler does not keep to that. With
 `/w14868` it says where, and at some harmless places too.
 
-`std::sin` and its like, and with them `from_angle`, `rotated` and `angle`, may differ in the last
-digit from one system to another. Where two machines have to agree to the end, as in a game that
-both of them work out, round what comes of these, or count in whole numbers.
+A few more things of the standard library go another way on another system, and a game that leans on
+one goes with them:
+
+- `std::unordered_map` and `std::unordered_set` give what is in them in another order. Go through a
+  `std::map`, or look things up and do not go through them.
+- `std::sort` puts what is equal in another order; `std::stable_sort` leaves it as it was.
+- `std::uniform_int_distribution` and its like make other numbers of the same luck, and `std::hash`
+  is another. `random` has what they are for.
+- `std::sin` and its like, and with them `from_angle`, `rotated` and `angle`, may differ in the last
+  digit. Where two machines have to agree to the end, as in a game that both of them work out, round
+  what comes of these, or count in whole numbers.
 
 ## Numbers as words
 
