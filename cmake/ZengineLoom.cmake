@@ -2,13 +2,18 @@
 #
 # There are two ways to it:
 #
-#   nothing said                  Loom is fetched from GitHub at the commit below, once for each
-#                                 build folder.
+#   nothing said                  Loom is fetched from where stands-on.json says, at the commit it
+#                                 names, once for each build folder.
 #   -DZENGINE_LOOM_DIR=<folder>   the Loom source in that folder is used as it stands, and nothing
 #                                 is fetched.
 #
-# The commit is named here and nowhere else. To move Zengine to another Loom, change it.
-set(zengine_loom_commit f96f6cea7b28e13d12df0cedcc009217b68353cc)
+# The commit is named there and nowhere else. To move Zengine to another Loom, change it. What stands
+# on Zengine has a file of the same form, and a build of that reads the whole chain.
+set(zengine_stands_on "${CMAKE_CURRENT_LIST_DIR}/../stands-on.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${zengine_stands_on}")
+file(READ "${zengine_stands_on}" zengine_said)
+string(JSON zengine_loom_repo GET "${zengine_said}" on loom repo)
+string(JSON zengine_loom_commit GET "${zengine_said}" on loom ref)
 
 set(ZENGINE_LOOM_DIR "" CACHE PATH "Where Loom's source is; empty to fetch it from GitHub")
 
@@ -24,10 +29,10 @@ else()
   # SOURCE_SUBDIR names a folder Loom does not have, so that this only fetches: both ways are built
   # by the one add_subdirectory below.
   FetchContent_Declare(loom
-    GIT_REPOSITORY https://github.com/Krealsion/Loom.git
+    GIT_REPOSITORY "${zengine_loom_repo}"
     GIT_TAG ${zengine_loom_commit}
     SOURCE_SUBDIR fetched-only)
-  message(STATUS "Loom: ${zengine_loom_commit}, from GitHub")
+  message(STATUS "Loom: ${zengine_loom_commit}, from ${zengine_loom_repo}")
   FetchContent_MakeAvailable(loom)
   set(zengine_loom_source "${loom_SOURCE_DIR}")
 endif()

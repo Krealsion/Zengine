@@ -45,9 +45,8 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The first configure fetches Loom at the commit in
-[cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). To build with a Loom of your own, add
-`-DZENGINE_LOOM_DIR=<folder>` to the first command.
+The first configure fetches Loom at the commit in [stands-on.json](stands-on.json). To build with a
+Loom of your own, add `-DZENGINE_LOOM_DIR=<folder>` to the first command.
 
 One test program takes words, and runs the tests whose names hold one of them:
 `.\build\tests\Release\test-stage.exe save`.
