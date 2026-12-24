@@ -807,3 +807,61 @@ ZEN_TEST("a key let go while the game is paused is up when it goes on") {
   const int steps = int(player.now().at("states/0/kept/steps")->as_whole().value_or(-1));
   ZEN_CHECK(steps > 5 && steps < 20); // the fifth of a second before the pause
 }
+
+ZEN_TEST("a number dragged in the workbench is the one it was, also when the list above it grows") {
+  struct Told : loom::WeaveBase<Told, msg::Held, loom::Accept<msg::Change, msg::Picture, msg::WindowWish, msg::Note>,
+                                loom::Emit<msg::Begin, msg::Step, msg::Watched>> {
+    std::vector<std::string> changed;
+    std::vector<Mark> marks;
+    void on(const msg::Change& m, loom::Mail&) { changed.push_back(m.path); }
+    void on(const msg::Picture& m, loom::Mail&) { marks = read_ink(as_text(m.ink)); }
+    void on(const msg::WindowWish&, loom::Mail&) {}
+    void on(const msg::Note&, loom::Mail&) {}
+  };
+  loom::Switchboard bus;
+  auto made = std::make_unique<Told>();
+  Told& told = *made;
+  const loom::WeaveId me = bus.register_weave(std::move(made), loom::emit_default_grant(told),
+                                              std::vector<std::string>{role::game, role::screen, role::conductor});
+  const loom::WeaveId bench = mount_stage<WorkbenchStage>(bus, role::workbench);
+  const auto tell = [&](const auto& m) {
+    bus.send(bench, loom::Message(loom::to_value(m), me));
+    bus.drain_until_idle();
+  };
+  // A state with a list of so many foes, and a number after it.
+  const auto frame = [&](int foes, std::vector<msg::InputEvent> events = {}) {
+    Kept kept(Kept::Map{}), all(Kept::Map{});
+    kept["foes"] = Kept::List(std::size_t(foes), Kept(7));
+    kept["speed"] = 100, kept["last"] = 5;
+    Kept state(Kept::Map{{"is", "Game"}, {"kept", kept}});
+    all["states"] = Kept::List{state};
+    msg::Watched w;
+    w.kept = as_bytes(all.to_bytes());
+    tell(w);
+    tell(msg::Step{.dt = 1.0 / 60, .width = 372, .height = 600, .events = std::move(events)});
+  };
+  const auto where = [&](const std::string& words) {
+    for (const Mark& m : told.marks)
+      if (m.kind == Mark::Kind::Text && m.text == words) return m.box.center();
+    return Vector2{};
+  };
+  using Kind = Event::Kind;
+  const auto mouse = [](Kind kind, Vector2 at) { return msg::InputEvent{std::int64_t(kind), 0, at.x, at.y, ""}; };
+  const auto click = [&](const std::string& words) {
+    const Vector2 at = where(words);
+    frame(2, {mouse(Kind::MouseMove, at), mouse(Kind::MouseDown, at)});
+    frame(2, {mouse(Kind::MouseUp, at)});
+  };
+  tell(msg::Begin{});
+  frame(2), frame(2);
+  click("foes"); // open, so that each foe has a row
+  frame(2);
+  const Vector2 at = where("100");
+  frame(2, {mouse(Kind::MouseMove, at), mouse(Kind::MouseDown, at)});
+  frame(2, {mouse(Kind::MouseMove, at + Vector2{20, 0})});
+  frame(3, {mouse(Kind::MouseMove, at + Vector2{30, 0})}); // there is another foe: "speed" is a row further down
+  frame(3, {mouse(Kind::MouseMove, at + Vector2{40, 0})});
+  frame(3, {mouse(Kind::MouseUp, at + Vector2{40, 0})});
+  ZEN_CHECK(told.changed.size() >= 3);
+  for (const std::string& path : told.changed) ZEN_CHECK_SAME(path, std::string("states/0/kept/speed"));
+}

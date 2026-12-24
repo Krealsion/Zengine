@@ -41,21 +41,24 @@ protected:
 
   void on_press(Vector2 at) override {
     _from = at.x;
-    _dragged = false;
-    if (const Kept* v = value()) _start = v->as_number().value_or(0), _whole = v->is_whole();
+    _dragged = _number = false;
+    _pressed.clear();
+    const Kept* v = value();
+    if (!v) return;
+    _pressed = row()->path;
+    _start = v->as_number().value_or(0), _whole = v->is_whole(), _number = v->is_number();
   }
   void on_drag(Vector2 at) override {
-    const Workbench::Row* r = row();
     const double by = at.x - _from;
-    if (!r || !r->value || !r->value->is_number() || (!_dragged && std::abs(by) < 4)) return;
+    if (!_number || (!_dragged && std::abs(by) < 4)) return;
     _dragged = true;
     // A hundred pixels doubles a number, and moves a small one by about one.
     const double to = _start + by * std::max(1.0, std::abs(_start)) / 100;
-    _bench->set(r->path, _whole ? Kept(std::int64_t(std::llround(to))) : Kept(to));
+    _bench->set(_pressed, _whole ? Kept(std::int64_t(std::llround(to))) : Kept(to));
   }
   void on_clicked() override {
     const Workbench::Row* r = row();
-    if (_dragged || !r || !r->value) return;
+    if (_dragged || !r || !r->value || r->path != _pressed) return;
     if (const auto yes = r->value->as_bool()) {
       _bench->set(r->path, Kept(!*yes));
     } else if (r->value->is_number() || r->value->is_text()) {
@@ -70,8 +73,10 @@ private:
   const Kept* value() const { return row() ? row()->value : nullptr; }
   Workbench* _bench;
   int _row;
+  /// What was pressed. The game goes on, and may have another value in this row by the next picture.
+  std::string _pressed;
   double _from = 0, _start = 0;
-  bool _dragged = false, _whole = false;
+  bool _dragged = false, _whole = false, _number = false;
 };
 
 Workbench::Workbench() {
