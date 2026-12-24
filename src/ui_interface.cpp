@@ -470,50 +470,68 @@ void Interface::draw_boxes(Graphics& g) const {
   g.draw_text(words, {x + 6, y + 2}, 14, colors::white);
 }
 
-void Interface::keep(Component& c, std::string& path, Keeper* into, const Kept* from) {
-  if (into) {
-    into->inside(path, [&](Keeper& k) { c.keep(k); }, false);
-  } else if (const Kept* own = from->find(path)) {
+namespace {
+/// How a part is called among those beside it, in what is kept: by its name, when it has one and is
+/// the first of them that does, and else by its number.
+std::string called(const Layout& in, std::size_t i, int number) {
+  const std::string& name = in.child(i).name();
+  for (std::size_t before = 0; !name.empty() && before < i; ++before)
+    if (in.child(before).name() == name) return std::to_string(number);
+  return name.empty() ? std::to_string(number) : "#" + name;
+}
+} // namespace
+
+void Interface::keep(Component& c, Paths& p) {
+  if (&c == _focused && p.into) p.at = p.path;
+  if (p.from && p.path == p.at && (c.takes_focus() || c.focus_on_click())) p.found = &c;
+  if (p.into) {
+    p.into->inside(p.path, [&](Keeper& k) { c.keep(k); }, false);
+  } else if (const Kept* own = p.from->find(p.path)) {
     Keeper k = Keeper::loading(*own);
     c.keep(k);
+    ++p.placed;
   }
   if (auto* layout = dynamic_cast<Layout*>(&c)) {
-    const std::size_t length = path.size();
+    const std::size_t length = p.path.size();
     for (std::size_t i = 0; i < layout->_children.size(); ++i) {
-      path += '.', path += std::to_string(i);
-      keep(*layout->_children[i], path, into, from);
-      path.resize(length);
+      p.path += '.';
+      p.path += p.by_number ? std::to_string(i) : called(*layout, i, layout->number_of(i));
+      keep(*layout->_children[i], p);
+      p.path.resize(length);
     }
   }
 }
 
-void Interface::keep(Keeper& k) {
-  std::string path = "root";
-  if (k.is_saving()) {
-    k.inside("parts", [&](Keeper& parts) { keep(_root, path, &parts, nullptr); });
-  } else {
-    Kept parts(Kept::Map{});
-    k("parts", parts);
-    keep(_root, path, nullptr, &parts);
-  }
-
-  // Focus is kept as the component's place among those that can have it.
+bool Interface::keep(Keeper& k) {
+  // Who has the keyboard is kept twice: by the way to it, as its scrolls and carets are, and by its
+  // place among those that can have it, which is all that a Zengine from before reads and wrote.
   std::vector<Component*> all;
   collect(_root, all);
+  Paths p;
   std::int64_t place = -1;
   bool by_keys = _by_keys;
   if (k.is_saving()) {
+    k.inside("parts", [&](Keeper& parts) { p.into = &parts, keep(_root, p); });
     const auto found = std::find(all.begin(), all.end(), _focused);
     if (_focused && found != all.end()) place = found - all.begin();
+    k("focus", place);
+    k("by_keys", by_keys);
+    k("at", p.at);
+    return true;
   }
+  Kept parts(Kept::Map{}), at;
+  k("parts", parts);
   k("focus", place);
   k("by_keys", by_keys);
-  if (!k.is_saving()) {
-    _held = nullptr;
-    _focused = place >= 0 && place < std::int64_t(all.size()) ? all[std::size_t(place)] : nullptr;
-    _by_keys = by_keys;
-    _started = true;
-  }
+  k("at", at);
+  p.from = &parts, p.by_number = !at.as_text();
+  if (at.as_text()) p.at = *at.as_text();
+  keep(_root, p);
+  _held = nullptr;
+  _focused = !p.by_number ? p.found : place >= 0 && place < std::int64_t(all.size()) ? all[std::size_t(place)] : nullptr;
+  _by_keys = by_keys;
+  _started = true;
+  return p.placed == parts.map()->size() && (p.by_number || p.at.empty() || p.found);
 }
 
 } // namespace zen

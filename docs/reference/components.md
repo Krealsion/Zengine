@@ -51,7 +51,7 @@ The spots are `TopLeft`, `Top`, `TopRight`, `Left`, `Middle`, `Right`, `BottomLe
 | `context_menu(items)` | the right button opens a menu of the `MenuItem`s that `items(at)` returns |
 | `on_context(what)` | the right button, told to you instead |
 | `offer_inside(items)` | items added to the menu of any part inside it |
-| `name(n)` | a name for `Layout::find` |
+| `name(n)` | a name for `Layout::find`, and by which it has its scroll and the keyboard again in new code |
 
 The mouse can be on a component that covers what is behind it: one that is clicked, one with a
 background, a pattern, a shader, a hover card or a context menu, and every one a player works.

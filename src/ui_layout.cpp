@@ -667,6 +667,12 @@ std::pair<int, int> VirtualList::wanted(int count) const {
   return {std::clamp(first, 0, count - 1), std::clamp(last, 0, count - 1)};
 }
 
+int VirtualList::number_of(std::size_t i) const {
+  for (const auto& [number, row] : _rows)
+    if (row == _children[i].get()) return number;
+  return -1 - int(i); // something else that was added to it
+}
+
 std::unique_ptr<Component> VirtualList::release(Component& child) {
   const auto row = std::find_if(_rows.begin(), _rows.end(), [&](const auto& r) { return r.second == &child; });
   if (row != _rows.end()) _let_go.push_back(row->first), _rows.erase(row);

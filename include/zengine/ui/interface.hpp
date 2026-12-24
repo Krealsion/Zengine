@@ -64,8 +64,10 @@ public:
   /// The part of the window in which `c` can be seen: what the scrolls around it leave, or all of it.
   Rectangle seen_in(const Component& c) const;
 
-  /// Put where everything is scrolled to, and the like, into a Kept or back.
-  void keep(Keeper& k);
+  /// Put where everything is scrolled to, who has the keyboard and the like into a Kept or back.
+  /// False when something of it found no part to go to: a row that is built only once its list is
+  /// scrolled to it is there after the next layout.
+  bool keep(Keeper& k);
 
   /// Hold a component that was taken out until nothing can still be in the middle of using it.
   void bury(std::unique_ptr<Component> c);
@@ -77,8 +79,17 @@ private:
   void collect(Component& c, std::vector<Component*>& out) const;
   void move_focus(Vector2 toward);
   Component* with_key(const Input& raw, Component& c) const;
-  /// What `c` and all in it keep, each under its path: into `into`, or out of `from`.
-  void keep(Component& c, std::string& path, Keeper* into, const Kept* from);
+  /// The way to a part, from the root down, and what is kept under each: "root.0.#names.57".
+  struct Paths {
+    std::string path = "root";
+    Keeper* into = nullptr;     ///< to keep, or
+    const Kept* from = nullptr; ///< to take back
+    bool by_number = false;     ///< as a Zengine from before kept it, by numbers alone
+    std::string at;             ///< the way to the part that has the keyboard; empty for none
+    Component* found = nullptr; ///< the part that is there
+    std::size_t placed = 0;     ///< how many of those kept have found their part
+  };
+  void keep(Component& c, Paths& paths);
   void hover(Component* c);
 
   Layout _root;
