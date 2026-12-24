@@ -115,7 +115,7 @@ end.
 | `CheckBox(words, &yes)` | a `bool`, turned by a click | `on_change` |
 | `Slider(&number, low, high)` | a number, moved by dragging or by the left and right arrows | `step`, `on_change`; a whole number moves by ones |
 | `DropDown(choices, &chosen)` | one of several, chosen by its place (`int`) or its words (`std::string`) | `on_change` |
-| `TextBox(&text)` | one line a person can change | `hint`, `at_most`, `only`, `text_size`, `on_change`, `on_enter`, `select_all` |
+| `TextBox(&text)` | one line a person can change | `hint`, `at_most`, `only("0123456789")`, `text_size`, `on_change`, `on_enter`, `select_all` |
 | `Bar(amount)` | how full something is, from 0 to 1; live | `color`, `upright` |
 | `Image(file)` | a `.png` from the assets, its name live | `tint` |
 | `Canvas(draw)` | what `draw(Graphics&, Rectangle)` draws in its box | |
@@ -124,8 +124,12 @@ end.
 | `Fold(title, &open)` | a heading that shows and hides what is added to its `inside()` | |
 | `VirtualList(how_many, row_height, build)` | the same as `Repeat`, with only the rows in view | `overscan`, `on_dropped` |
 
+`on_change` hands your function the new value: a `CheckBox` a `bool`, a `Slider` a `double`, also
+for a whole number, and a `DropDown` the place chosen. A `TextBox` hands nothing to it or to
+`on_enter`.
+
 `Slider` and `DropDown` also take two functions, to get and to set, for a value that is not a
-variable.
+variable. `CheckBox` and `TextBox` take a pointer alone.
 
 An `Image` with neither size given is as large as the picture. Given only a width or only a height
 in pixels, the other follows. It keeps the picture's shape, inside its box when that is another,
