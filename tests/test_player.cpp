@@ -616,6 +616,7 @@ ZEN_TEST("a game that is handed out has the licences of all that is in it") {
 
 
 ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in that pane's own pixels") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); // it shows no window, and a machine may have nowhere to show one
   ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
   {
     loom::Switchboard bus;
@@ -674,6 +675,7 @@ ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in tha
     ZEN_CHECK_SAME(screen.own_keys.size(), 1u);
   }
   SDL_Quit();
+  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
 ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a moment, and rests again") {
