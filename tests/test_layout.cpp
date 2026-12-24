@@ -1095,3 +1095,23 @@ ZEN_TEST("a text box whose on_change shortens its words goes on from their end")
   h.frame({down(Key::Backspace), down(Key::Delete), {Event::Kind::Pasted, 0, {}, "yy"}});
   ZEN_CHECK_SAME(words, std::string("a"));
 }
+
+ZEN_TEST("a long list has its rows in order, so Tab goes from each to the one below it") {
+  Screen s;
+  auto& scroll = s.root.add<ScrollView>().size(fill(), fill());
+  auto& list = scroll.add<VirtualList>(Live<int>(100), 40.0, [](Layout& row, int i) {
+    row.add<Button>("{}", i);
+  });
+  s.laid().laid();
+  // Down, and part of the way back: what is built last stands above what was there.
+  for (const double to : {2000.0, 1000.0}) {
+    scroll.scroll_to({0, to});
+    for (int k = 0; k < 60; ++k) s.laid();
+  }
+  Hands h{s};
+  int before = list.first_built() - 1;
+  for (std::size_t i = 0; i < list.built(); ++i) {
+    h.keys({Key::Tab});
+    ZEN_CHECK_SAME(s.ui.focused()->words(), std::to_string(++before));
+  }
+}

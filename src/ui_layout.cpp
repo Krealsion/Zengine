@@ -672,7 +672,13 @@ void VirtualList::fit_rows() {
     if (_dropped) _dropped(i);
   for (int i = first; i <= last && count > 0; ++i) {
     if (_rows.contains(i)) continue;
-    Layout& row = add<Layout>();
+    // Before the next row there is, wherever the list was scrolled from: Tab goes by their order.
+    const auto next = _rows.upper_bound(i);
+    std::size_t at = _children.size();
+    while (next != _rows.end() && _children[--at].get() != next->second) {}
+    auto made = std::make_unique<Layout>();
+    Layout& row = *made;
+    insert(at, std::move(made));
     row.width(fill());
     if (_build) _build(row, i);
     _rows[i] = &row;
