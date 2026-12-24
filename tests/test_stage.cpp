@@ -743,3 +743,39 @@ ZEN_TEST("the mouse is over the game again as soon as what covered it is gone, w
   g.step(2);
   ZEN_CHECK(!g.state<Aims>()->over);
 }
+
+namespace {
+class Draws : public GameState {
+public:
+  double held = 0;
+  int doubled = 0;
+  ZEN_KEEP(held, doubled);
+  void update(double) override {
+    if (input.released(Key::Space)) held = input.held_for(Key::Space);
+    doubled += input.double_tapped(Key::Space);
+  }
+};
+} // namespace
+
+ZEN_TEST("a key is held for as many seconds as the game went on, however few pictures it made") {
+  for (const int times : {1, 2, 6}) { // updates for each picture: a slow machine makes more
+    StageCore stage(detail::KindOf<Draws>::it, {});
+    stage.begin({});
+    const auto step = [&](std::optional<Event::Kind> kind = {}) {
+      msg::Step s{.dt = 1.0 / 60, .times = times, .width = 960, .height = 600};
+      if (kind) s.events.push_back({std::int64_t(*kind), std::int64_t(Key::Space)});
+      stage.step(s);
+    };
+    const auto wait = [&](double seconds) {
+      for (int i = 0; i < int(std::lround(seconds * 60)) / times; ++i) step();
+    };
+    step(Event::Kind::KeyDown);
+    wait(1);
+    step(Event::Kind::KeyUp);
+    wait(0.5); // too long for a double tap
+    step(Event::Kind::KeyDown);
+    const auto kept = [&](const char* name) { return stage.kept().at(name)->as_number().value_or(-1); };
+    ZEN_CHECK_NEAR(kept("states/0/kept/held"), 1, 6.5 / 60);
+    ZEN_CHECK_SAME(kept("states/0/kept/doubled"), 0.0);
+  }
+}
