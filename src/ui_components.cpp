@@ -606,6 +606,7 @@ public:
 
 protected:
   bool covers() const override { return true; }
+  bool takes_focus() const override { return true; }
   Cursor cursor(Vector2) const override { return Cursor::Hand; }
   void refresh() override {
     Component::refresh();

@@ -322,8 +322,8 @@ private:
 };
 
 /// A group of parts under a heading that folds them away: click the heading (a triangle and its
-/// words) to show or hide what is in it. `open` points at a member of the state, which keeps it or
-/// not as it likes.
+/// words) to show or hide what is in it. Tab stops at the heading, and Enter or Space clicks it.
+/// `open` points at a member of the state, which keeps it or not as it likes.
 ///
 ///   auto& keeps = side.add<Fold>("What it keeps", &keeps_open).inside();
 ///   keeps.add<Text>(...);

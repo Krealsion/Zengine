@@ -1328,3 +1328,20 @@ ZEN_TEST("a long list in a scroll that goes sideways is as wide as the widest of
   s.laid();
   ZEN_CHECK_SAME(around.box().width, 400.0);
 }
+
+ZEN_TEST("a fold is opened and closed from the keyboard too") {
+  Screen s;
+  bool open = false;
+  s.root.add<Fold>("More", &open).inside().add<Button>("inside");
+  s.laid();
+  Hands h{s};
+  h.keys({Key::Tab});
+  ZEN_CHECK(s.ui.focused() && s.ui.focused()->words() == "More");
+  h.keys({Key::Space});
+  ZEN_CHECK(open);
+  h.keys({Key::Tab});
+  ZEN_CHECK(s.ui.focused() && s.ui.focused()->words() == "inside");
+  h.keys({Key::Up});
+  h.keys({Key::Enter});
+  ZEN_CHECK(!open);
+}
