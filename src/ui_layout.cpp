@@ -262,6 +262,12 @@ double come_to(const Size& s, double room, double natural) {
   return natural;
 }
 
+/// What a size comes to where there is no room to take a part of yet: that is worked out from it.
+double by_itself(const Size& s, const auto& natural, const auto& limit) {
+  if (s.kind == Size::Kind::Pixels) return limit(s.amount);
+  return s.kind == Size::Kind::Fit ? limit(natural() + s.plus) : natural();
+}
+
 /// Share what is left over among those that fill. One that reaches its own limit gives the rest
 /// back to the others, or takes from them what it needs beyond its share.
 void share_out(double left, const std::vector<Component*>& all, std::vector<double>& sizes,
@@ -407,10 +413,8 @@ double Layout::fit_width(double widest) {
     return out;
   }
   const auto own = [&](Component& c, double room) {
-    const double w = c._width.kind == Size::Kind::Pixels
-                         ? c.limit_width(c._width.amount)
-                         : c.wide(std::max(0.0, room - c._margin.across()));
-    return w + c._margin.across();
+    return by_itself(c._width, [&] { return c.wide(std::max(0.0, room - c._margin.across())); },
+                     [&](double w) { return c.limit_width(w); }) + c._margin.across();
   };
   double out = 0;
   if (_way == Way::Across) {
@@ -435,8 +439,8 @@ double Layout::fit_height(double width) {
     return out;
   }
   const auto own = [](Component& c, double w) {
-    return (c._height.kind == Size::Kind::Pixels ? c.limit_height(c._height.amount) : c.tall(w)) +
-           c._margin.down();
+    return by_itself(c._height, [&] { return c.tall(w); },
+                     [&](double h) { return c.limit_height(h); }) + c._margin.down();
   };
   const auto across = [](Component& c, double room) {
     room -= c._margin.across();
@@ -536,8 +540,8 @@ void Layout::arrange(const Rectangle& room) {
         const double rw = each - c._margin.across();
         const double w = c.limit_width(
             come_to(c._width, rw, c._width.kind == Size::Kind::Fit ? c.wide(rw) : 0));
-        const double h = c._height.kind == Size::Kind::Pixels ? c.limit_height(c._height.amount)
-                                                              : c.tall(w);
+        const double h = by_itself(c._height, [&] { return c.tall(w); },
+                                   [&](double tall) { return c.limit_height(tall); });
         line = std::max(line, h + c._margin.down());
       }
       for (std::size_t k = i; k < end; ++k)

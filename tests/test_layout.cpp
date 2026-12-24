@@ -1214,3 +1214,15 @@ ZEN_TEST("fills keep to their limits and to the room there is, where both can be
   ZEN_CHECK_SAME(b.box().width, 60.0);
   ZEN_CHECK_SAME(a.box().width, 340.0);
 }
+
+ZEN_TEST("what fits and some pixels more has those pixels in a layout that fits it") {
+  Screen s;
+  auto& box = s.root.add<Layout>();
+  auto& wide = box.add<Text>("words").width(fit() + 20).height(fit() + 10);
+  auto& grid = s.root.add<Layout>().grid(1);
+  auto& tall = grid.add<Text>("words").height(fit() + 10);
+  s.laid();
+  ZEN_CHECK_SAME(box.box().size() == wide.box().size(), true);
+  ZEN_CHECK_SAME(grid.box().height, tall.box().height);
+  ZEN_CHECK_SAME(tall.box().height, wide.box().height);
+}
