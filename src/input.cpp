@@ -132,6 +132,7 @@ void Input::step(double dt, const std::vector<Event>& events) {
       for (Button& b : _keys) release(b);
       for (Button& b : _buttons) release(b);
       break;
+    case Event::Kind::Clock: break; // the stage has it
     }
   }
   _moved = _mouse - before;

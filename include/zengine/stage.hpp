@@ -96,6 +96,7 @@ private:
   std::vector<Words> _words;
   Input _raw, _input;
   Random _random;
+  WallClock _wall_clock;
   Assets _assets;
   std::shared_ptr<const std::map<std::string, std::string>> _handed; ///< the files, when it was given them
   std::string _asset_folder;

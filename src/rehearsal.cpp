@@ -7,6 +7,12 @@ namespace zen {
 
 namespace detail {
 
+namespace {
+msg::InputEvent event(Event::Kind kind, std::int64_t which = 0, Vector2 at = {}, std::string text = {}) {
+  return {std::int64_t(kind), which, at.x, at.y, std::move(text)};
+}
+} // namespace
+
 RehearsalCore::RehearsalCore() {
   auto audience = std::make_unique<Audience>();
   _audience = audience.get();
@@ -15,6 +21,8 @@ RehearsalCore::RehearsalCore() {
       std::move(audience), std::move(grant),
       std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
   _audience->zen_set_self(_audience_id);
+  using namespace std::chrono;
+  set_clock(local_days(year(2026) / January / 1) + hours(12));
 }
 
 void RehearsalCore::start(StageCore* core, loom::WeaveId id) {
@@ -31,6 +39,11 @@ void RehearsalCore::swap(StageCore* core, loom::WeaveId id) {
   begin.seed = 1;
   for (const auto& [slot, save] : _audience->saves) begin.saves.push_back(save);
   begin.remembered = _audience->remembered;
+  msg::Step first; // as the player does: the clock, for start() to know
+  first.number = _number, first.times = 0, first.width = _width, first.height = _height;
+  _clock_told.reset();
+  tell_clock(first.events);
+  tell(first);
   tell(begin);
   listen();
 }
@@ -48,6 +61,7 @@ void RehearsalCore::send_events(std::vector<msg::InputEvent> events) {
   s.dt = 1.0 / 60;
   s.width = _width, s.height = _height;
   s.events = std::move(events);
+  tell_clock(s.events);
   tell(s);
   listen();
 }
@@ -56,13 +70,17 @@ void RehearsalCore::step(int updates) {
   for (int i = 0; i < updates; ++i) send_events({});
 }
 
-void RehearsalCore::run(double seconds) { step(int(std::lround(seconds * 60))); }
-
-namespace {
-msg::InputEvent event(Event::Kind kind, std::int64_t which = 0, Vector2 at = {}, std::string text = {}) {
-  return {std::int64_t(kind), which, at.x, at.y, std::move(text)};
+void RehearsalCore::set_clock(std::chrono::local_time<std::chrono::minutes> here, std::chrono::minutes ahead) {
+  _clock = {(here.time_since_epoch() - ahead).count(), ahead.count()};
 }
-} // namespace
+
+void RehearsalCore::tell_clock(std::vector<msg::InputEvent>& events) {
+  if (_clock_told == _clock) return;
+  _clock_told = _clock;
+  events.push_back(event(Event::Kind::Clock, _clock.first, {double(_clock.second), 0}));
+}
+
+void RehearsalCore::run(double seconds) { step(int(std::lround(seconds * 60))); }
 
 void RehearsalCore::press(Key key) {
   hold(key);
@@ -151,6 +169,7 @@ void RehearsalCore::change(const std::string& path, Kept value) {
 
 void RehearsalCore::recall(const std::string& snapshot) {
   tell(msg::Recall{as_bytes(snapshot)});
+  _clock_told.reset();
   listen();
 }
 

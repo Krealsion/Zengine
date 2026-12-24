@@ -61,7 +61,7 @@ GameState::GameState()
             : stage_now().top()        ? stage_now().top()->theme
                                        : Theme{}),
       _interface(&theme, &stage_now()._assets), root(_interface.root()), input(stage_now()._input),
-      random(stage_now()._random), _stage(stage_now()), _theme_given(theme) {}
+      random(stage_now()._random), wall_clock(stage_now()._wall_clock), _stage(stage_now()), _theme_given(theme) {}
 
 GameState::~GameState() = default;
 
@@ -333,12 +333,15 @@ void StageCore::lay_out(double dt) {
 }
 
 void StageCore::step(const msg::Step& m) {
-  if (!_begun) return;
-  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   std::vector<Event> events;
   events.reserve(m.events.size());
-  for (const msg::InputEvent& e : m.events)
-    events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  for (const msg::InputEvent& e : m.events) {
+    // It is no news of the player's, so a game at rest goes on resting.
+    if (Event::Kind(e.kind) == Event::Kind::Clock) _wall_clock.say(e.which, e.x);
+    else events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  }
+  if (!_begun) return;
+  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   const double moved_on = m.times > 0 ? m.dt : 0;
   _raw.step(moved_on, events);
   _input.step(moved_on, events);
@@ -511,6 +514,7 @@ Kept StageCore::kept() const {
   k("random", const_cast<Random&>(_random));
   k("raw", const_cast<Input&>(_raw));
   k("input", const_cast<Input&>(_input));
+  k("clock", const_cast<WallClock&>(_wall_clock));
   return out;
 }
 
@@ -524,15 +528,16 @@ void StageCore::take_back(const Kept& from, bool input_too) {
     std::vector<std::unique_ptr<GameState>> stack;
     Random random;
     Input raw, input;
+    WallClock wall_clock;
     bool done = false;
     ~Before() {
       if (!done) {
         std::swap(stage._stack, stack);
-        stage._random = random, stage._raw = raw, stage._input = input;
+        stage._random = random, stage._raw = raw, stage._input = input, stage._wall_clock = wall_clock;
       }
       while (!stack.empty()) stack.pop_back();
     }
-  } before{*this, std::exchange(_stack, {}), _random, _raw, _input};
+  } before{*this, std::exchange(_stack, {}), _random, _raw, _input, _wall_clock};
   _moves.clear();
   _trouble.clear();
   Keeper k = Keeper::loading(from);
@@ -540,6 +545,7 @@ void StageCore::take_back(const Kept& from, bool input_too) {
   if (input_too) {
     k("raw", _raw);
     k("input", _input);
+    k("clock", _wall_clock); // until the next step says what it is by then
   }
   const Kept* states = from.find("states");
   if (states && states->list()) {

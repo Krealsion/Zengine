@@ -107,9 +107,9 @@ Conductor::~Conductor() = default;
 #endif
 
 Player::Player(Options options)
-    : _options(std::move(options)), _assets(_options.assets), _wait(_bus) {
+    : _options(std::move(options)), _assets(_options.assets), _wait(_bus), _clock(_options.clock) {
   // The window's messages wake the wait, which is what the player does, and so does the game's own
-  // waker. Nothing else ends a rest.
+  // waker. Nothing else ends a rest but the next minute, for which the wait has its end.
   _wait.watch_own([this] {
     loom::host::WaitSet set;
 #if defined(_WIN32)
@@ -236,7 +236,7 @@ bool Player::renew(Loaded& w) {
     if (is_game) {
       _game = _conductor->game = _screen->game.from = w.id;
       begin();
-      tell(_game, msg::Recall{held.kept});
+      recall(held.kept);
     }
   } else if (w.role == role::game) {
     begin(); // it keeps its place, and is told again what it does not carry with it
@@ -337,6 +337,12 @@ void Player::begin() {
     }
     if (const Kept* remembered = _recording.find("remembered")) m.remembered = as_bytes(remembered->to_bytes());
   }
+  // What the clock says comes before it, for the first state's start() to know.
+  msg::Step first;
+  first.number = _step, first.dt = _dt, first.times = 0;
+  first.width = _screen->game.size.x, first.height = _screen->game.size.y;
+  if (_options.replay.empty()) _clock.again(), _clock.tell(first.events, _played);
+  else if (const Kept* said = _recording.find("clock")) first.events = read_step(*said).events;
   if (!_recording.find("steps")) {
     _recording["seed"] = _seed;
     Kept::List saves;
@@ -344,9 +350,16 @@ void Player::begin() {
       saves.push_back(Kept(Kept::List{Kept(s.slot), Kept::from_bytes(as_text(s.kept)).value_or(Kept{})}));
     _recording["saves"] = Kept(std::move(saves));
     if (auto remembered = Kept::from_bytes(as_text(m.remembered))) _recording["remembered"] = std::move(*remembered);
+    _recording["clock"] = write_step(first);
     _recording["steps"] = Kept(Kept::List{});
   }
+  if (!first.events.empty()) tell(_game, first);
   tell(_game, m);
+}
+
+void Player::recall(const loom::Bytes& kept) {
+  tell(_game, msg::Recall{kept});
+  _clock.again();
 }
 
 void Player::step_game(int times) {
@@ -365,7 +378,7 @@ void Player::step_game(int times) {
       _fresh = false;
     }
     s.events.insert(s.events.end(), _screen->game.events.begin(), _screen->game.events.end());
-    if (times > 0) _screen->game.events.clear();
+    if (times > 0) _screen->game.events.clear(), _clock.tell(s.events, _played);
     else s.events.clear();
   }
   if (times > 0) {
@@ -404,7 +417,7 @@ void Player::go_to(std::int64_t step) {
   _paused = true;
   _fresh = true;
   _step = at->step;
-  tell(_game, msg::Recall{at->kept});
+  recall(at->kept);
   step_game(0);
 }
 
@@ -434,7 +447,7 @@ void Player::drive(const msg::Drive& d) {
     else step_game(1);
   }
   if (d.what == "again") {
-    tell(_game, msg::Recall{as_bytes(Kept(Kept::Map{}).to_bytes())});
+    recall(as_bytes(Kept(Kept::Map{}).to_bytes()));
     _paused = false;
     _fresh = true;
   }
@@ -559,7 +572,7 @@ int Player::run() {
     if (_options.headless) times = 1;
 
     if (_conductor->woken()) _woken = true; // kept while it is hidden or paused, for when it goes on
-    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && _replayed >= _replay.size();
+    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && !_clock.news(_played) && _replayed >= _replay.size();
     const bool stands = _paused || _screen->hidden();
     _sounder->pause(stands);
     if (stands) _screen->game.events.clear();
@@ -603,8 +616,10 @@ int Player::run() {
       // Nothing moves. The wait ends when the player does something; while the game is being made
       // it also ends ten times a second, to look whether its code changed.
       const bool expects = developing() || _scripted < _options.script.size() || _options.after > 0;
+      // And with the next minute, unless it stands: then it is told as it goes on.
       if (expects) (void)_wait.after_turn(100);
-      else (void)_wait.after_turn();
+      else if (stands) (void)_wait.after_turn();
+      else (void)_wait.after_turn(1 + std::int64_t(_clock.seconds_left(_played) * 1000));
       gathered = step_ms; // what was slept through is not caught up with
       _played += (now_ms() - std::exchange(last, now_ms())) / 1000;
     } else if (draw) {
