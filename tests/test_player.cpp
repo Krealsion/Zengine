@@ -785,3 +785,26 @@ ZEN_TEST("a game that can read no file is given those it brings, and lays itself
   game.step();
   ZEN_CHECK_SAME(wide(), 37.0);
 }
+
+ZEN_TEST("a game that goes on elsewhere looks in the folder it is told of, not in the one it was kept with") {
+  const Folder folder;
+  const auto in = [&](const char* name, int wide) {
+    fs::create_directories(folder.path / name / "ships");
+    std::ofstream(folder.path / name / "ships" / "one.png", std::ios::binary) << write_png(Bitmap(wide, 21));
+    return msg::Begin{.assets = detail::utf8(folder.path / name)};
+  };
+  const auto wide = [](const Rehearsal<Bringing>& game) {
+    for (const Mark& m : game.marks())
+      if (m.text == "ships/one.png") return m.box.width;
+    return -1.0;
+  };
+  Rehearsal<Bringing> before, after;
+  before.hears(in("before", 37));
+  ZEN_CHECK_SAME(wide(before), 37.0);
+  // As a host does that loads a game again: it is told how things are, and then given what it kept.
+  after.hears(in("after", 60));
+  const auto held = before.bus().snapshot_bytes(before.bus().role_holder(role::game));
+  ZEN_CHECK(after.bus().swap_state(after.bus().role_holder(role::game), held).revived);
+  after.step();
+  ZEN_CHECK_SAME(wide(after), 60.0);
+}
