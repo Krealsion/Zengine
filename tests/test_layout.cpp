@@ -1275,3 +1275,21 @@ ZEN_TEST("Enter and Space click what has the keyboard, before a button whose key
   h.keys({Key::Down}), h.keys({Key::Enter});
   ZEN_CHECK_SAME(did, std::string("2"));
 }
+
+ZEN_TEST("a panel's corners follow the theme as it changes") {
+  Screen s;
+  s.root.add<Layout>().panel().size(100, 100);
+  s.root.add<Layout>().panel().size(100, 100).rounded(5);
+  const auto corners = [&] {
+    s.laid();
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    std::vector<double> out;
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.kind == Mark::Kind::Fill) out.push_back(m.rounded);
+    return out;
+  };
+  ZEN_CHECK(corners() == (std::vector<double>{12, 5}));
+  s.theme.rounded = 2;
+  ZEN_CHECK(corners() == (std::vector<double>{3, 5}));
+}

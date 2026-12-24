@@ -145,6 +145,7 @@ void Component::refresh() {
   _border_now = _border.get();
   _solid_now = _solid.get();
   _nudge_now = _nudge.get();
+  _rounded_now = _rounded;
   _asked_width = _asked_height = -1;
 }
 
@@ -167,11 +168,11 @@ double Component::tall(double width) {
 
 void Component::draw_box(Graphics& g) {
   if (_shadow > 0)
-    g.fill_shadow(_box.moved({0, _shadow / 4}), colors::black.faded(_shadow_solid), _shadow, _rounded);
-  if (_background_now.alpha) g.fill_rectangle(_box, _background_now, _rounded);
-  if (!_shader.empty()) g.fill_shader(_box, _shader, _rounded);
-  if (_pattern) g.fill_pattern(_box, *_pattern, _rounded);
-  if (_border_now.alpha) g.draw_rectangle(_box, _border_now, _border_thickness, _rounded);
+    g.fill_shadow(_box.moved({0, _shadow / 4}), colors::black.faded(_shadow_solid), _shadow, _rounded_now);
+  if (_background_now.alpha) g.fill_rectangle(_box, _background_now, _rounded_now);
+  if (!_shader.empty()) g.fill_shader(_box, _shader, _rounded_now);
+  if (_pattern) g.fill_pattern(_box, *_pattern, _rounded_now);
+  if (_border_now.alpha) g.draw_rectangle(_box, _border_now, _border_thickness, _rounded_now);
 }
 
 void Component::draw_all(Graphics& g) {
@@ -232,7 +233,7 @@ void Layout::refresh() {
     const Theme& t = theme();
     if (_background.is_constant() && _background_now.alpha == 0) _background_now = t.panel;
     if (_border.is_constant() && _border_now.alpha == 0) _border_now = t.line, _border_thickness = 1;
-    if (_rounded == 0) _rounded = t.rounded * 1.5;
+    if (_rounded == 0) _rounded_now = t.rounded * 1.5;
   }
   fit_rows();
   for (std::size_t i = 0; i < _children.size(); ++i) _children[i]->refresh();

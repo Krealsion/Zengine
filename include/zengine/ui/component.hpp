@@ -417,7 +417,7 @@ private:
   bool _shown = true, _enabled = true, _hovered = false;
   bool _placed = false; ///< it has had a place since it was made
   Color _background_now = colors::clear, _border_now = colors::clear;
-  double _solid_now = 1;
+  double _solid_now = 1, _rounded_now = 0;
   Vector2 _nudge_now;
   Rectangle _box;
   // What fit_width and fit_height last said. Laying out asks the same thing more than once.
