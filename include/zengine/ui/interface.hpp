@@ -26,6 +26,9 @@ public:
   /// Move on, read every live value again, and put everything in its place.
   void lay_out(Vector2 size, double dt);
   void draw(Graphics& g);
+  /// Another state is over this one, and has the mouse now: it rests on nothing here and holds
+  /// nothing, also when this state is on top again.
+  void let_go_of_mouse();
   /// The edges of every component, and what the one under the mouse is.
   void draw_boxes(Graphics& g) const;
 

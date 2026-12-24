@@ -318,8 +318,8 @@ protected:
   virtual double fit_height(double width) { return (void)width, 0; }
 
   /// The mouse goes down on it at `at`, moves while held, and is let go. Once it is hidden or
-  /// cannot be used it is no longer held, and hears nothing more of that press, not even
-  /// on_release: what lasts as long as the press asks held().
+  /// cannot be used, or another state is over its own, it is no longer held, and hears nothing more
+  /// of that press, not even on_release: what lasts as long as the press asks held().
   virtual void on_press(Vector2 at) { (void)at; }
   virtual void on_drag(Vector2 at) { (void)at; }
   virtual void on_release(Vector2 at) { (void)at; }

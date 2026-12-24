@@ -182,6 +182,11 @@ void Interface::hover(Component* c) {
   for (Component* now = c; now; now = now->_parent) now->_hovered = true;
 }
 
+void Interface::let_go_of_mouse() {
+  hover(nullptr);
+  _held = _telling = nullptr;
+}
+
 void Interface::handle(const Input& raw, Input& left) {
   _buried.clear();
   _mouse = raw.mouse();

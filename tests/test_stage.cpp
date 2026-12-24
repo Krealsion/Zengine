@@ -779,3 +779,54 @@ ZEN_TEST("a key is held for as many seconds as the game went on, however few pic
     ZEN_CHECK_SAME(kept("states/0/kept/doubled"), 0.0);
   }
 }
+
+namespace {
+/// Another state comes over it by itself, while its button is held or the mouse rests on it.
+class Market : public GameState {
+public:
+  int bought = 0;
+  Component* buy = nullptr;
+  Market() {
+    buy = &root.add<Button>("Buy").tooltip("costs ten").on_click([this] { ++bought; });
+  }
+  void update(double) override {
+    waited = buy->hovered() ? waited + 1 : 0;
+    if (waited == 5) push<News>();
+  }
+
+private:
+  class News : public GameState {
+  public:
+    News() {
+      see_through = true;
+      root.add<Text>("Rain today").pin(Spot::Bottom);
+    }
+    void update(double) override {
+      if (input.pressed(Key::Escape)) pop();
+    }
+  };
+  int waited = 0;
+};
+} // namespace
+
+ZEN_TEST("a button held as another state comes over it is not clicked when that one goes") {
+  Rehearsal<Market> g;
+  const Vector2 on = g.state<Market>()->buy->box().center();
+  g.drag(on, on); // down for eight updates, and let go over the news
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.press(Key::Escape);
+  ZEN_CHECK_SAME(g.states(), 1);
+  g.step();
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 0);
+  g.click("Buy");
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 1);
+}
+
+ZEN_TEST("what a state says of the part under the mouse goes when another state is over it") {
+  Rehearsal<Market> g;
+  g.move_mouse(g.state<Market>()->buy->box().center());
+  g.step(10);
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.run(1);
+  ZEN_CHECK(g.sees("Rain today") && g.sees("Buy") && !g.sees("costs ten"));
+}

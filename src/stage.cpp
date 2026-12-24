@@ -328,6 +328,7 @@ void StageCore::apply_load() {
 
 void StageCore::lay_out(double dt) {
   for (std::size_t i = 0; i < _stack.size(); ++i) {
+    if (i + 1 < _stack.size()) _stack[i]->_interface.let_go_of_mouse();
     if (i + 1 == _stack.size() || _stack[i + 1]->see_through) _stack[i]->_interface.lay_out(_size, dt);
   }
 }
