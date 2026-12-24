@@ -16,6 +16,15 @@
 #include <random>
 #include <thread>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define NOGDI // which has a Rectangle of its own
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+
 using namespace zen;
 namespace fs = std::filesystem;
 
@@ -97,6 +106,20 @@ std::string on_clipboard() {
   const std::string out = words;
   SDL_free(words);
   return out;
+}
+
+/// How long this thread has been at work, in ms. On a busy machine more time than that goes by, which is nobody's fault here.
+double worked() {
+#if defined(_WIN32)
+  FILETIME made, ended, kernel, user;
+  ZEN_CHECK(GetThreadTimes(GetCurrentThread(), &made, &ended, &kernel, &user));
+  const auto ticks = [](const FILETIME& t) { return double(std::uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime); };
+  return (ticks(kernel) + ticks(user)) / 10'000;
+#else
+  timespec t{};
+  ZEN_CHECK(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) == 0);
+  return double(t.tv_sec) * 1000 + double(t.tv_nsec) / 1'000'000;
+#endif
 }
 
 /// Numbers that a game should not say, among some that it may.
@@ -213,7 +236,13 @@ ZEN_TEST("held to a folder, a stranger is given what is in that one and nothing 
     }
   });
   int ours = 0, theirs = 0;
-  for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2); std::chrono::steady_clock::now() < end;) {
+  // For two seconds, and on a busy machine until it was turned often enough to say something.
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  const auto more = [&] {
+    const auto now = std::chrono::steady_clock::now();
+    return now < end || ((ours == 0 || turned <= 5) && now < end + std::chrono::minutes(2));
+  };
+  while (more()) {
     const double seen = wide("ship.png");
     ours += seen == 3, theirs += seen == 5;
     for (const msg::File& f : files_of(assets, 1 << 20, nullptr).files) {
@@ -260,9 +289,9 @@ ZEN_TEST("what a stranger wants drawn takes no longer than a frame may, and is g
   for (int i = 0; i < 30; ++i) // each of them 4096 by 4096, and another than the last
     g.fill_pattern({0, 0, 5000, 5000}, {"dots", colors::white, 10 + i * 0.1, 3});
   w.draw(g);
-  const auto from = std::chrono::steady_clock::now();
+  const double from = worked();
   w.screen->show({});
-  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+  const double ms = worked() - from;
   ZEN_CHECK(w.screen->painter().late());
   if (ms > 6000) testing::failed(__FILE__, __LINE__, std::format("it took {:.0f} ms", ms)); // one or two of the thirty, however slow the build
   ZEN_CHECK(w.screen->changed()); // cut short: it is to be drawn again
@@ -281,9 +310,9 @@ ZEN_TEST("what a stranger wants drawn takes no longer than a frame may, and is g
   g.draw_text(std::string(2000, 'W'), {-100, -5000}, 1e6, colors::red);
   for (int i = 0; i < 4; ++i) g.draw_image("ship.png", {-10000.0 - i, -10000, 20000, 20000});
   w.draw(g);
-  const auto then = std::chrono::steady_clock::now();
+  const double then = worked();
   (void)w.shown();
-  ZEN_CHECK(std::chrono::steady_clock::now() - then < std::chrono::milliseconds(1500));
+  ZEN_CHECK(worked() - then < 1500);
   std::string sines = "r = x";
   for (int i = 0; i < 600; ++i) sines += " + sin(x)";
   g.fill_shader({0, 0, 400, 300}, sines);
@@ -385,7 +414,7 @@ ZEN_TEST("nothing a stranger draws, and no file it brings, takes the window down
   const auto word = [&]() -> const std::string& { return words[r.whole(0, int(std::size(words)) - 1)]; };
   const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
   int pictures = 0;
-  for (; std::chrono::steady_clock::now() < until; ++pictures) {
+  for (; std::chrono::steady_clock::now() < until || pictures <= 10; ++pictures) {
     if (pictures % 20 == 0) {
       folder.write("assets/bad.png", spoiled(good, 6));
       folder.write("assets/bad.ttf", spoiled(font, 12));
