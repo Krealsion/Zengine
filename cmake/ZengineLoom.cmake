@@ -9,7 +9,7 @@
 #
 # The commit is named there and nowhere else. To move Zengine to another Loom, change it. What stands
 # on Zengine has a file of the same form, and a build of that reads the whole chain.
-set(zengine_stands_on "${CMAKE_CURRENT_LIST_DIR}/../stands-on.json")
+cmake_path(SET zengine_stands_on NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../stands-on.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${zengine_stands_on}")
 file(READ "${zengine_stands_on}" zengine_said)
 string(JSON zengine_loom_repo GET "${zengine_said}" on loom repo)
