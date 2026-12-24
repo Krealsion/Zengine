@@ -15,7 +15,7 @@ call.
 | [Components](components.md) | what every component can be told, each component, layouts, themes, and one of your own |
 | [Input](input.md) | every question about the keys and the mouse, and the keys there are |
 | [Drawing](drawing.md) | `Graphics`, fonts, pictures, patterns and shaders |
-| [Values](values.md) | points, boxes, colours, timers, easing, luck, words, live values |
+| [Values](values.md) | points, boxes, colours, timers, easing, luck, words, live values, tiles and the way across them |
 | [Keeping](keeping.md) | `ZEN_KEEP`, `ZEN_REMEMBER`, and what is kept as a tree |
 | [Testing](testing.md) | `Rehearsal` and the checks |
 | [Messages](messages.md) | what a game and the things around it say to each other on Loom's bus |
@@ -23,7 +23,7 @@ call.
 
 ## The headers
 
-A game includes `<zengine.hpp>`, which brings all of these but the last four.
+A game includes `<zengine.hpp>`, which brings all of these but the last five.
 
 | Header | What it holds | Its page |
 |---|---|---|
@@ -51,6 +51,7 @@ A game includes `<zengine.hpp>`, which brings all of these but the last four.
 | `zengine/kept.hpp` | `Kept` | [Keeping](keeping.md#kept-the-tree) |
 | `zengine/messages.hpp` | the shapes of Zengine's messages, and the roles | [Messages](messages.md) |
 | `zengine/rehearsal.hpp` | `Rehearsal`, `ZEN_TEST` and the checks; for a test | [Testing](testing.md) |
+| `zengine/grid.hpp` | `Grid`, `Cell`, and the way across | [Values](values.md#tiles) |
 | `zengine/bitmap.hpp` | a picture as pixels, read from and written to a `.png` | [Drawing](drawing.md#files) |
 
 ## Closing summary

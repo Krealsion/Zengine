@@ -1,6 +1,7 @@
 // What the pages show, compiled and played. The examples are cut out of them by CMake, and numbered
 // in the order they stand on their page.
 
+#include <zengine/grid.hpp>
 #include <zengine/rehearsal.hpp>
 
 namespace readme {
@@ -66,6 +67,7 @@ using namespace zen;
 #include "examples/state_0.inc"
 #include "examples/components_0.inc"
 #include "examples/kept_0.inc"
+#include "examples/values_0.inc"
 } // namespace reference
 
 using namespace zen;
@@ -226,6 +228,20 @@ ZEN_TEST("the reference counts the days to go, and says the time") {
   game.set_clock(local_days(2026y / December / 4) + 7h + 5min, 60min);
   game.step();
   ZEN_CHECK(game.sees("Friday 07:05") && game.sees("20 days to go"));
+}
+
+ZEN_TEST("the reference's mouse finds its way round a wall that is put up before it") {
+  Rehearsal<reference::Maze> game;
+  reference::Maze& maze = *game.state<reference::Maze>();
+  for (int row = 0; row < 7; ++row) game.click(maze.board.center({3, row}));
+  ZEN_CHECK(maze.walls[std::size_t(maze.board.index({3, 0}))]);
+  int lowest = 0;
+  for (int n = 0; n < 60 && maze.mouse != maze.cheese; ++n) {
+    game.run(0.2);
+    if (maze.mouse.col == 3) lowest = maze.mouse.row;
+  }
+  ZEN_CHECK(maze.mouse == maze.cheese);
+  ZEN_CHECK_SAME(lowest, 7); // through the one gap there is
 }
 
 ZEN_TEST("the reference reads a value out of a save") {

@@ -46,8 +46,8 @@ add_custom_command(OUTPUT "${font_cpp}"
 
 add_library(zengine STATIC
   "${font_cpp}"
-  src/assets.cpp src/bitmap.cpp src/font.cpp src/machine_fonts.cpp src/graphics.cpp src/input.cpp src/kept.cpp
-  src/shade.cpp src/stage.cpp src/ui_components.cpp src/ui_interface.cpp src/ui_layout.cpp
+  src/assets.cpp src/bitmap.cpp src/font.cpp src/machine_fonts.cpp src/graphics.cpp src/grid.cpp
+  src/input.cpp src/kept.cpp src/shade.cpp src/stage.cpp src/ui_components.cpp src/ui_interface.cpp src/ui_layout.cpp
   src/waker.cpp src/words.cpp)
 add_library(zengine::zengine ALIAS zengine)
 target_include_directories(zengine PUBLIC include)
