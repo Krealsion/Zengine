@@ -61,6 +61,9 @@ public:
   /// The hover card shown now, or null.
   Layout* card_now() const { return _card; }
 
+  /// The part of the window in which `c` can be seen: what the scrolls around it leave, or all of it.
+  Rectangle seen_in(const Component& c) const;
+
   /// Put where everything is scrolled to, and the like, into a Kept or back.
   void keep(Keeper& k);
 
