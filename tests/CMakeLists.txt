@@ -1,4 +1,5 @@
 zen_add_test(test-kept test_kept.cpp)
+zen_add_test(test-grid test_grid.cpp)
 zen_add_test(test-drawing test_drawing.cpp)
 zen_add_test(test-layout test_layout.cpp)
 zen_add_test(test-shade test_shade.cpp)
@@ -56,6 +57,7 @@ cut_examples(../docs/testing-a-game.md testing)
 cut_examples(../docs/reference/game-state.md state)
 cut_examples(../docs/reference/components.md components)
 cut_examples(../docs/reference/keeping.md kept)
+cut_examples(../docs/reference/values.md values)
 zen_add_test(test-docs test_docs.cpp)
 target_include_directories(test-docs PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 

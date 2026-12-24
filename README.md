@@ -102,8 +102,8 @@ this to make a game. It is there when you want a game that
 Loom is built from its source along with Zengine, and there are two ways to it.
 
 - **Say nothing, and it is fetched.** CMake takes Loom from GitHub into the build folder, at the one
-  commit named in [cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). This is what `.\play` and the
-  starter do. It needs the network the first time.
+  commit named in [stands-on.json](stands-on.json). This is what `.\play` and the starter do. It
+  needs the network the first time.
 - **Say where it is.** With a clone of Loom of your own, configure with
 
   ```powershell
