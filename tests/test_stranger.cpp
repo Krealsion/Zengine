@@ -90,6 +90,13 @@ std::string color_at(const Bitmap& b, int x, int y) {
   return std::format("{} {} {}", p[0], p[1], p[2]);
 }
 
+std::string on_clipboard() {
+  char* const words = SDL_GetClipboardText();
+  const std::string out = words;
+  SDL_free(words);
+  return out;
+}
+
 /// Numbers that a game should not say, among some that it may.
 double wild(Random& r) {
   constexpr double inf = std::numeric_limits<double>::infinity();
@@ -213,17 +220,17 @@ ZEN_TEST("words of a stranger's reach the clipboard only after a key or a click 
   Shown w;
   SDL_SetClipboardText("the person's own");
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "the person's own");
+  ZEN_CHECK_SAME(on_clipboard(), "the person's own");
   ZEN_CHECK(w.screen->refused().find("clipboard") != std::string::npos);
   w.screen->pretend(w.screen->game, {std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::C), 0, 0, ""}); // no person did that
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "the person's own");
+  ZEN_CHECK_SAME(on_clipboard(), "the person's own");
   SDL_Event e{};
   e.type = SDL_EVENT_KEY_DOWN, e.key.scancode = SDL_SCANCODE_C;
   SDL_PushEvent(&e);
   w.screen->listen();
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "something else");
+  ZEN_CHECK_SAME(on_clipboard(), "something else");
 }
 
 ZEN_TEST("a stranger's saves do not fill the disk") {
