@@ -352,6 +352,7 @@ void StageCore::step(const msg::Step& m) {
       for (std::int64_t i = 0; i < std::clamp<std::int64_t>(m.times, 0, 600) && !_stack.empty(); ++i) {
         if (i) _raw.settle(), _input.settle();
         GameState* const s = top();
+        _input._over = _raw._over; // what covered the game there may be gone, with the mouse at rest
         s->_interface.handle(_raw, _input);
         settle_moves(); // a button may have left this state, whose update would be one too many
         if (_stack.empty()) {

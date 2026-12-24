@@ -713,3 +713,33 @@ ZEN_TEST("a key that a component used is not repeated to the game while it stays
   input.step(1.0 / 60, key(Event::Kind::KeyDown));
   ZEN_CHECK(input.repeated(Key::Enter));
 }
+
+namespace {
+/// A button in the middle of a game that looks where the mouse is.
+class Aims : public GameState {
+public:
+  bool asked = false, over = false;
+  int clicks = 0;
+  Aims() {
+    root.add<Button>("Begin").size(fill(), fill()).shown_when([this] { return !asked; })
+        .on_click([this] { asked = true; });
+  }
+  void update(double) override {
+    over = input.mouse_over();
+    clicks += input.clicked();
+  }
+};
+} // namespace
+
+ZEN_TEST("the mouse is over the game again as soon as what covered it is gone, without moving") {
+  Rehearsal<Aims> g;
+  g.move_mouse({100, 100});
+  ZEN_CHECK(!g.state<Aims>()->over);
+  g.click("Begin");
+  g.step();
+  ZEN_CHECK(g.state<Aims>()->over);
+  ZEN_CHECK_SAME(g.state<Aims>()->clicks, 0); // the click that began it is still not the game's
+  g.state<Aims>()->asked = false;
+  g.step(2);
+  ZEN_CHECK(!g.state<Aims>()->over);
+}
