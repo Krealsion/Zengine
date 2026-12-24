@@ -173,7 +173,9 @@ weave that accepts the shape. A message to a role that nobody holds reaches no o
 said of it.
 
 `hear<T>(what)` calls `what` for each message of that shape. Every state on the stack that listens
-hears it, from the top.
+hears it, from the top. `answer(message)`, called in `what` while it runs, goes to whoever sent the
+message that is heard, who needs no role for it and has Loom's word that this is the answer. A
+message is answered once.
 
 `ZEN_GAME(First, Hears<...>, Says<...>)` names every shape heard and said. These lists hold only the
 shapes of the game's own; Zengine's are there already. A shape missing from `Hears` never arrives.

@@ -114,6 +114,7 @@ private:
   std::int64_t _still = 0; ///< frames since the player last did something, or the game was woken
   int _since_remembered = 0;
   bool _begun = false, _over = false, _boxes = false;
+  bool _hearing = false; ///< a message of another weave's, which can be answered
 };
 
 namespace detail {

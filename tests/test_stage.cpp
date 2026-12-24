@@ -1,5 +1,6 @@
 #include <zengine/rehearsal.hpp>
 
+#include <algorithm>
 #include <format>
 #include <limits>
 
@@ -796,6 +797,53 @@ ZEN_TEST("a game speaks with other weaves") {
   ZEN_CHECK_SAME(g.state<Play>()->heard, 12);
   g.press(Key::Q);
   ZEN_CHECK(!g.notes().empty() && g.notes().back() == "asked 4");
+}
+
+/// Doubles what it is asked, and knows no answer to 13. Its second state hears too.
+class Doubles : public GameState {
+public:
+  Doubles() {
+    hear<Question>([this](const Question& q) {
+      if (q.n != 13) answer(Answer{q.n * 2});
+    });
+  }
+  void update(double) override {
+    if (input.pressed(Key::A)) answer(Answer{1});
+  }
+};
+struct Asker : loom::WeaveBase<Asker, msg::Held, loom::Accept<Answer, msg::Note>, loom::Emit<Question, msg::Step>> {
+  std::vector<std::int64_t> answers;
+  std::vector<std::string> notes;
+  void on(const Answer& a, loom::Mail& mail) {
+    if (mail.answers_ask()) answers.push_back(a.n);
+  }
+  void on(const msg::Note& n, loom::Mail&) { notes.push_back(n.words); }
+};
+
+ZEN_TEST("a game answers whoever asked it, and nobody when nobody did") {
+  loom::Switchboard bus;
+  const auto mount = [&](const char* role, Asker*& raw) {
+    auto weave = std::make_unique<Asker>();
+    raw = weave.get();
+    return bus.register_weave(std::move(weave), loom::emit_default_grant(*raw), std::string(role));
+  };
+  Asker *one = nullptr, *other = nullptr;
+  const loom::WeaveId first = mount(role::conductor, one), second = mount("test.other", other);
+  const loom::WeaveId game = mount_stage<Stage<Doubles, Hears<Question>, Says<Answer>>>(bus, role::game);
+  const auto say = [&](const auto& m, loom::WeaveId from) {
+    bus.send(game, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{}, first);
+  say(Question{21}, second), say(Question{4}, first), say(Question{13}, second), say(Question{5}, second);
+  ZEN_CHECK(other->answers == std::vector<std::int64_t>({42, 10}));
+  ZEN_CHECK(one->answers == std::vector<std::int64_t>({8}));
+
+  msg::Step step;
+  step.events.push_back({std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::A), 0, 0, ""});
+  say(step, first); // the player pressed a key, and asked nothing
+  ZEN_CHECK_SAME(one->answers.size(), std::size_t(1));
+  ZEN_CHECK(std::any_of(one->notes.begin(), one->notes.end(), [](const std::string& n) { return n.find("nobody to send it to") != std::string::npos; }));
 }
 
 ZEN_TEST("a value is changed while the game runs") {

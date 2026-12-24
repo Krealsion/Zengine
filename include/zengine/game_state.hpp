@@ -219,6 +219,15 @@ public:
       what(*static_cast<const T*>(message));
     });
   }
+  /// Answer whoever sent the message that is being heard, once, with Loom's word that this is the
+  /// answer to it. Call it in what `hear` was given, while that runs, and name the shape among the
+  /// game's Says<...>; anywhere else there is nobody to answer, so nothing is sent and the console
+  /// says so.
+  template <class T>
+  void answer(T message) {
+    if (!may_say(*loom::schema_of<T>()) || !may_answer(*loom::schema_of<T>())) return;
+    send([message = std::move(message)](loom::Mail& m) { m.answer(message); });
+  }
 
 protected:
   // ---- threads of its own ----
@@ -238,6 +247,7 @@ private:
   GameState* under() const;
   void send(std::function<void(loom::Mail&)> what);
   bool may_say(const loom::Schema& shape);
+  bool may_answer(const loom::Schema& shape);
   void note(std::string words);
   /// As note, in the way of what went wrong.
   void complain(std::string words);

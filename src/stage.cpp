@@ -79,6 +79,13 @@ bool GameState::may_say(const loom::Schema& shape) {
   return false;
 }
 
+bool GameState::may_answer(const loom::Schema& shape) {
+  if (_stage._hearing) return true;
+  complain("The game answered with a " + shape.name() + " while it was hearing no message, so there was "
+           "nobody to send it to. Call answer in what `hear` was given.");
+  return false;
+}
+
 void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr, {}}); }
 void GameState::exit() { _stage._over = true; }
 
@@ -687,6 +694,10 @@ void StageCore::closing() {
 
 void StageCore::hear(const std::type_info& type, const void* message) {
   if (!_trouble.empty()) return;
+  struct Hearing {
+    bool& now;
+    ~Hearing() { now = false; }
+  } until_heard{_hearing = true};
   guarded("Hearing a message", [&] {
     // Every state that listens, from the top, as they stood when it came.
     std::vector<GameState*> all;
