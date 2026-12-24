@@ -375,6 +375,11 @@ void Player::step_game(int times) {
   }
   if (times > 0) {
     if (!_moments.empty() && _moments.back().step > _step) { // a new future, from here
+      if (Kept* steps = _options.record.empty() ? nullptr : _recording.find("steps"); steps && steps->list()) {
+        // What was undone is no part of the run that is written down either.
+        for (std::int64_t last = _moments.back().step; last > _step && !steps->list()->empty(); steps->list()->pop_back())
+          last -= read_step(steps->list()->back()).times;
+      }
       while (!_moments.empty() && _moments.back().step > _step) {
         _moments_size -= _moments.back().kept.size();
         _moments.pop_back();

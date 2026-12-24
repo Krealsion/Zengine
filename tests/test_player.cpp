@@ -899,3 +899,40 @@ ZEN_TEST("a step back goes past a picture that took two updates") {
   SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
   ZEN_CHECK_NEAR(double(count), 5, 4); // fifteen back from the twentieth, or a few more
 }
+
+ZEN_TEST("a run in which somebody went back in time ends the same when it is done again") {
+  struct Counts : GameState {
+    int count = 0, jumps = 0;
+    ZEN_KEEP(count, jumps);
+    Counts() { root.add<Text>("Counting"); }
+    void update(double) override { ++count, jumps += input.pressed(Key::J); }
+  };
+  const Folder folder;
+  const fs::path file = folder.path / "back.run";
+  const auto options = [&] {
+    Player::Options o = built_in<Counts>(folder);
+    o.width = 1400, o.height = 600;
+    o.after = 2;
+    return o;
+  };
+  const auto ended = [](Player& player) {
+    player.run();
+    const Kept now = player.now();
+    return std::pair{now.at("states/0/kept/count")->as_whole().value_or(0), now.at("states/0/kept/jumps")->as_whole().value_or(0)};
+  };
+  Player::Options first = options();
+  first.recipe = Recipe{};
+  first.workbench = true;
+  first.record = file;
+  first.script = {key(0.2, Key::J), {0.4, {}, "Counting"}, key(0.45, Key::J), {0.6, {}, "Back"}, {0.65, {}, "Back"},
+                  {0.7, {}, "Back"}, {0.8, {}, "Play"}, {1, {}, "Counting"}, key(1.1, Key::J)};
+  Player played(std::move(first));
+  const auto [count, jumps] = ended(played);
+  Player::Options again = options();
+  again.replay = file;
+  Player replayed(std::move(again));
+  const auto [count_again, jumps_again] = ended(replayed);
+  ZEN_CHECK(count > 60 && jumps == 3);
+  ZEN_CHECK_SAME(count_again, count);
+  ZEN_CHECK_SAME(jumps_again, jumps);
+}
