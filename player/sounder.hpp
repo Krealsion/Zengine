@@ -22,6 +22,8 @@ public:
 
   void on(const msg::PlaySound& m, loom::Mail& mail);
   void on(const msg::StopSound& m, loom::Mail& mail);
+  /// As the first of them. Why it was not played, or nothing: a host of many games says whose sound it was.
+  std::string play(const msg::PlaySound& m);
 
   /// Hold everything where it is, while the game stands still.
   void pause(bool paused);
