@@ -846,6 +846,55 @@ ZEN_TEST("a game answers whoever asked it, and nobody when nobody did") {
   ZEN_CHECK(std::any_of(one->notes.begin(), one->notes.end(), [](const std::string& n) { return n.find("nobody to send it to") != std::string::npos; }));
 }
 
+/// Rests, and shows the last answer it heard.
+class Listens : public GameState {
+public:
+  int heard = 0, updates = 0;
+  Listens() {
+    rests = true;
+    root.add<Text>("Heard {}", &heard);
+    hear<Answer>([this](const Answer& a) { heard = int(a.n); });
+  }
+  void update(double) override { ++updates; }
+};
+
+ZEN_TEST("a game at rest that hears a message says so to the player, who updates it again") {
+  loom::Switchboard bus;
+  auto audience = std::make_unique<detail::Audience>();
+  detail::Audience& player = *audience;
+  const loom::WeaveId id = bus.register_weave(std::move(audience), loom::emit_default_grant(player),
+                                              std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+  Stage<Listens, Hears<Answer>, Says<Question>>* stage = nullptr;
+  const loom::WeaveId game = mount_stage<Stage<Listens, Hears<Answer>, Says<Question>>>(bus, role::game, &stage);
+  const auto say = [&](const auto& m) {
+    bus.send(game, loom::Message(loom::to_value(m), id));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{});
+  // As a player does it: no step while the picture says that nothing will change.
+  const auto play = [&](int steps) {
+    int taken = 0;
+    for (int i = 0; i < steps && !player.picture.rests; ++i, ++taken) say(msg::Step{.number = i, .dt = 1.0 / 60, .width = 400, .height = 300});
+    return taken;
+  };
+  (void)play(600);
+  ZEN_CHECK(player.picture.rests);
+  const auto shows = [&](const char* words) {
+    for (const Mark& m : read_ink(as_text(player.picture.ink)))
+      if (m.text == words) return true;
+    return false;
+  };
+  ZEN_CHECK(shows("Heard 0"));
+  say(Answer{7});
+  ZEN_CHECK(!player.picture.rests);
+  const int taken = play(600);
+  ZEN_CHECK(taken >= 30 && taken < 60); // for the moment in which a list comes to rest, and then it rests again
+  ZEN_CHECK(player.picture.rests && shows("Heard 7"));
+  const int pictures = player.pictures;
+  (void)play(1), say(Question{1}); // one that it does not hear changes nothing
+  ZEN_CHECK_SAME(player.pictures, pictures);
+}
+
 ZEN_TEST("a value is changed while the game runs") {
   Game g;
   g.change("at/x", 300);

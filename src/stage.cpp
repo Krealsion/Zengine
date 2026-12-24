@@ -390,7 +390,7 @@ void StageCore::draw(std::int64_t step) {
   if (_stack.empty() && _trouble.empty()) return;
   Graphics g(_size, &_assets);
   msg::Picture picture;
-  picture.step = step;
+  picture.step = _drawn = step;
   if (_trouble.empty()) {
     const std::string in = "Drawing " + top()->_kind->name;
     guarded(in.c_str(), [&] {
@@ -442,6 +442,7 @@ void StageCore::draw(std::int64_t step) {
       m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
     });
   }
+  _rested = picture.rests;
   _words.push_back([picture = std::move(picture)](loom::Mail& m) {
     m.send_to_role(role::screen, picture);
   });
@@ -710,6 +711,8 @@ void StageCore::hear(const std::type_info& type, const void* message) {
     settle_moves();
     _still = 0;
   });
+  // Nobody takes a step on a picture that rests. One more, that does not, and it is updated again.
+  if (_rested) draw(_drawn);
 }
 
 void StageCore::speak(loom::Mail& mail) {

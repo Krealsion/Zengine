@@ -42,8 +42,8 @@ played.
 | `log(text, values...)` | writes a line to the workbench and the console, formatted as `std::format` does |
 
 Half a second after the player last did something, a state that `rests` is no longer updated or
-drawn, until the player does something more, but for one update when the clock on the wall says
-another minute. A state in which words are being typed does not rest.
+drawn, until the player does something more or a message comes that it hears, but for one update when
+the clock on the wall says another minute. A state in which words are being typed does not rest.
 
 ## The clock on the wall
 
