@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 4.2) # the first that knows Visual Studio 2026
+cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has
+if(CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 4.2)
+  message(FATAL_ERROR "On Windows this takes CMake 4.2 or newer, the first that knows Visual Studio 2026, and here is ${CMAKE_VERSION}.")
+endif()
 
 project(zengine VERSION 0.3.0 LANGUAGES CXX)
 
