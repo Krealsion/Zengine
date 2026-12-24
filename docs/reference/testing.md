@@ -34,6 +34,7 @@ UTC. It has no saves, nothing remembered, and no assets folder.
 | `run(seconds)` | lets that much time go by, sixty updates to a second |
 | `step(updates)` | lets that many updates go by; one unless told |
 | `set_clock(here, ahead)` | what [`wall_clock`](game-state.md#the-clock-on-the-wall) says from the next update on, and how far that is ahead of UTC. It stands until it is set again |
+| `display(144)`, `display(60, 3)` | goes on as on a display of 144 pictures a second; as on a machine so slow that it makes three updates for each picture |
 
 ### The player
 
@@ -43,9 +44,10 @@ Each of these takes an update or more, so the game has seen it when the call ret
 |---|---|
 | `press(key)` | down in one update, up in the next |
 | `hold(key)`, `release(key)` | down, until it is let go |
+| `repeat(key, times)` | the keyboard repeats a held key, once in each of so many updates |
 | `type(words)` | typed words, which go where a [window's](input.md#words) would |
 | `move_mouse(to)`, `click(at)`, `drag(from, to)` | the mouse, in the game's pixels |
-| `click(words)` | clicks the component of the top state that says exactly this, or else the first that holds it; the test fails when none does |
+| `click(words)` | clicks the component of the top state that says exactly this, or else the first that holds it; of several, one in view. The test fails when there is none, and when it is scrolled out of view |
 | `turn_wheel(notches)` | more than 0 for up, where the mouse is |
 
 ### What there is to see
@@ -79,4 +81,5 @@ is the Loom bus it runs on, for mounting stand-ins for the weaves it speaks with
 ## Closing summary
 
 You should now be able to choose the call for anything a player does or sees. If a test cannot find
-what it wants to click, print `game.words()`: that is what the screen says.
+what it wants to click, print `game.words()`: that is what the screen says. What is out of view has
+to be scrolled to first, as a player would.

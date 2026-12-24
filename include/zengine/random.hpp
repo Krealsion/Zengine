@@ -2,6 +2,10 @@
 
 // Luck that can be replayed. Every state shares the game's one Random, as `random`, and where it
 // has got to is kept with the rest of the game: a rewound game rolls the same dice again.
+//
+// Draw once in a statement, or in curly brackets: `Vector2{random.unit(), random.unit()}`. Which of
+// two draws in round brackets comes first is each compiler's own affair, and a game that is built
+// for another system, or for Loom's box, would go another way from the same seed.
 
 #include <zengine/keep.hpp>
 #include <zengine/types.hpp>

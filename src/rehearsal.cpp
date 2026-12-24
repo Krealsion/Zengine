@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <format>
+#include <optional>
 
 namespace zen {
 
@@ -55,10 +57,11 @@ void RehearsalCore::listen() {
   _audience->notes.clear();
 }
 
-void RehearsalCore::send_events(std::vector<msg::InputEvent> events) {
+void RehearsalCore::send_events(std::vector<msg::InputEvent> events, int updates) {
   msg::Step s;
-  s.number = ++_number;
-  s.dt = 1.0 / 60;
+  s.times = updates ? updates : _a_picture;
+  s.number = _number += s.times;
+  s.dt = 1.0 / _a_second;
   s.width = _width, s.height = _height;
   s.events = std::move(events);
   tell_clock(s.events);
@@ -67,7 +70,7 @@ void RehearsalCore::send_events(std::vector<msg::InputEvent> events) {
 }
 
 void RehearsalCore::step(int updates) {
-  for (int i = 0; i < updates; ++i) send_events({});
+  for (int left = updates; left > 0; left -= _a_picture) send_events({}, std::min(left, _a_picture));
 }
 
 void RehearsalCore::set_clock(std::chrono::local_time<std::chrono::minutes> here, std::chrono::minutes ahead) {
@@ -80,7 +83,11 @@ void RehearsalCore::tell_clock(std::vector<msg::InputEvent>& events) {
   events.push_back(event(Event::Kind::Clock, _clock.first, {double(_clock.second), 0}));
 }
 
-void RehearsalCore::run(double seconds) { step(int(std::lround(seconds * 60))); }
+void RehearsalCore::run(double seconds) { step(int(std::lround(seconds * _a_second))); }
+
+void RehearsalCore::display(int updates_a_second, int updates_a_picture) {
+  _a_second = std::max(1, updates_a_second), _a_picture = std::max(1, updates_a_picture);
+}
 
 void RehearsalCore::press(Key key) {
   hold(key);
@@ -88,6 +95,9 @@ void RehearsalCore::press(Key key) {
 }
 void RehearsalCore::hold(Key key) { send_events({event(Event::Kind::KeyDown, std::int64_t(key))}); }
 void RehearsalCore::release(Key key) { send_events({event(Event::Kind::KeyUp, std::int64_t(key))}); }
+void RehearsalCore::repeat(Key key, int times) {
+  for (int i = 0; i < times; ++i) send_events({event(Event::Kind::KeyAgain, std::int64_t(key))});
+}
 void RehearsalCore::type(const std::string& words) {
   if (_audience->picture.wants_words) send_events({event(Event::Kind::Typed, 0, {}, words)});
   else step();
@@ -119,22 +129,35 @@ void RehearsalCore::turn_wheel(double notches) {
 }
 
 void RehearsalCore::click(const std::string& words) {
-  Component* exact = nullptr;
-  Component* holds = nullptr;
+  // Of those that say it, and of those that only hold it: the first there is, and the first in view.
+  struct Found {
+    Component* there = nullptr;
+    std::optional<Rectangle> seen;
+  } exact, holds;
+  Interface* const ui = _core->interface_of_top();
   const auto look = [&](auto& self, Component& c) -> void {
     if (!c.shown()) return;
     const std::string said = c.words();
-    if (!said.empty() && said == words && !exact) exact = &c;
-    if (!words.empty() && said.find(words) != std::string::npos && !holds) holds = &c;
+    if (!said.empty() && said.find(words) != std::string::npos && !words.empty()) {
+      Found& found = said == words ? exact : holds;
+      if (!found.there) found.there = &c;
+      const Rectangle seen = c.box().common(ui->seen_in(c));
+      if (!found.seen && !seen.empty()) found.seen = seen;
+    }
     if (auto* layout = dynamic_cast<Layout*>(&c)) {
       for (std::size_t i = 0; i < layout->count(); ++i) self(self, layout->child(i));
     }
   };
-  if (Interface* ui = _core->interface_of_top()) look(look, ui->root());
-  Component* found = exact ? exact : holds;
-  if (!found)
+  if (ui) look(look, ui->root());
+  const Found& found = exact.there ? exact : holds;
+  if (!found.there)
     throw std::runtime_error("Nothing says \"" + words + "\" to click on. The screen says:\n" + this->words());
-  click(found->box().center());
+  if (!found.seen) {
+    const Vector2 at = found.there->box().center();
+    throw std::runtime_error(std::format("\"{}\" is there and out of view, at {:.0f}, {:.0f}, where nobody can click it. Scroll to it first: "
+                                         "move the mouse over its list and turn the wheel. The screen says:\n{}", words, at.x, at.y, this->words()));
+  }
+  click(found.seen->center());
 }
 
 std::string RehearsalCore::words() const {

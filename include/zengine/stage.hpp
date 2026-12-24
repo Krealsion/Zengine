@@ -37,7 +37,9 @@ public:
   void closing();
   void hear(const std::type_info& type, const void* message);
 
-  std::string snapshot() const;
+  /// All it is, as new code or a step back takes it over; `held` is the same, as Loom carries it.
+  std::string snapshot() const { return std::string(as_text(held())); }
+  loom::Bytes held() const;
   void revive(std::string_view kept);
 
   /// Say what has gathered to be said.
@@ -76,13 +78,16 @@ private:
   void draw_trouble(Graphics& g) const;
   void take_back(const Kept& from, bool input_too);
   /// Be the game that was kept, or show why it cannot be made and go on keeping it.
-  void become(const char* doing, const Kept& from);
+  void become(const char* doing, Kept from);
   void apply_load();
   void note_remembered();
   /// What is remembered, with what the states on the stack have now.
   Kept memory() const;
   /// What a state remembers now, by its members' names.
   static Kept remembered_by(GameState& state);
+  /// Write what `kept` gives, name by name.
+  void write_kept(Keeper& to) const;
+  std::string kept_bytes() const;
   template <class F>
   void guarded(const char* doing, F&& what);
   GameState* under(const GameState* s) const;
@@ -115,11 +120,19 @@ private:
   std::int64_t _drawn = 0; ///< the step of the last picture
   bool _rested = false;    ///< it said that nothing changes until the player does something
   int _since_remembered = 0;
+  mutable std::size_t _kept_size = 0; ///< of the last snapshot, which the next will be about as large as
   bool _begun = false, _over = false, _boxes = false;
   bool _hearing = false; ///< a message of another weave's, which can be answered
 };
 
 namespace detail {
+
+/// msg::Held with these bytes in it, which are handed on and not copied.
+inline loom::Value held_value(loom::Bytes kept) {
+  loom::Value v(loom::schema_of<msg::Held>());
+  v.set("kept", loom::Cell::bytes(std::move(kept)));
+  return v;
+}
 
 /// What every stage does with Zengine's own messages. `Self` has a StageCore called `core()`.
 template <class Self>
@@ -201,9 +214,7 @@ public:
     _core.hear(typeid(T), &m), _core.speak(mail);
   }
 
-  loom::Value snapshot() const override {
-    return loom::to_value(msg::Held{as_bytes(_core.snapshot())});
-  }
+  loom::Value snapshot() const override { return detail::held_value(_core.held()); }
   void revive(const loom::Value& v) override {
     _core.revive(as_text(loom::from_value<msg::Held>(v).kept));
   }

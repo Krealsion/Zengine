@@ -78,6 +78,26 @@ back in time rolls the same dice again.
 | `direction()`, `inside(box)` | a point 1 long in any direction; a point in the box |
 | `pick(vector)`, `shuffle(vector)` | one of its elements, and it must have one; the vector in another order |
 
+The same seed is the same game on every system only when the draws come in the same order. C++ does
+not say which part of a call or of a sum is worked out first: in
+`Vector2(random.between(0, 9), random.between(0, 9))` Microsoft's compiler draws `y` first, and the
+one that builds a game for Loom's box draws `x`. So draw once in a statement, or in curly brackets,
+which go from the left: `Vector2{random.between(0, 9), random.between(0, 9)}`. Where a
+`std::string` is among what stands in them, Microsoft's compiler does not keep to that. With
+`/w14868` it says where, and at some harmless places too.
+
+A few more things of the standard library go another way on another system, and a game that leans on
+one goes with them:
+
+- `std::unordered_map` and `std::unordered_set` give what is in them in another order. Go through a
+  `std::map`, or look things up and do not go through them.
+- `std::sort` puts what is equal in another order; `std::stable_sort` leaves it as it was.
+- `std::uniform_int_distribution` and its like make other numbers of the same luck, and `std::hash`
+  is another. `random` has what they are for.
+- `std::sin` and its like, and with them `from_angle`, `rotated` and `angle`, may differ in the last
+  digit. Where two machines have to agree to the end, as in a game that both of them work out, round
+  what comes of these, or count in whole numbers.
+
 ## Numbers as words
 
 | Call | What it gives |

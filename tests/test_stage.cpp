@@ -1068,3 +1068,88 @@ ZEN_TEST("a state rests half a second after the player did something, however fa
     ZEN_CHECK(told);
   }
 }
+
+namespace {
+/// A list longer than its room, with a button below that must not be pressed by mistake.
+class Shelf : public GameState {
+public:
+  std::vector<std::string> did;
+  ScrollView* list = nullptr;
+  Shelf() {
+    list = &root.add<ScrollView>().size(fill(), 100);
+    for (int i = 0; i < 9; ++i) add(*list, "jar " + std::to_string(i)).height(40);
+    add(*list, "last").height(40);
+    add(root, "Empty the shelf").size(fill(), 300);
+    add(root, "last one out").height(40);
+  }
+
+private:
+  Button& add(Layout& to, const std::string& words) {
+    return to.add<Button>(words).on_click([this, words] { did.push_back(words); });
+  }
+};
+} // namespace
+
+ZEN_TEST("a test clicks what a player could, and is told when that is out of view") {
+  Rehearsal<Shelf> g;
+  const auto told = [&](const char* words) {
+    try {
+      g.click(words);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  ZEN_CHECK(told("jar 8").find("out of view") != std::string::npos);
+  ZEN_CHECK(told("last").find("out of view") != std::string::npos); // and not another that holds the word
+  ZEN_CHECK(told("jam").find("Nothing says") != std::string::npos);
+  ZEN_CHECK(g.state<Shelf>()->did.empty());
+  g.click("jar 2"); // its upper half is seen, and its middle is not
+  ZEN_CHECK(g.state<Shelf>()->did == std::vector<std::string>{"jar 2"});
+  g.state<Shelf>()->list->scroll_to_end();
+  g.step(2);
+  g.click("last");
+  ZEN_CHECK_SAME(g.state<Shelf>()->did.back(), std::string("last"));
+}
+
+namespace {
+class Counts : public GameState {
+public:
+  int updates = 0, repeats = 0, pressed = 0;
+  double held = 0, longest = 0;
+  void update(double dt) override {
+    ++updates, longest = std::max(longest, dt);
+    repeats += input.repeated(Key::Right), pressed += input.pressed(Key::Right);
+    if (input.released(Key::Right)) held = input.held_for(Key::Right);
+  }
+};
+} // namespace
+
+ZEN_TEST("a rehearsal repeats a key, and goes as on another display or a machine too slow for its own") {
+  Rehearsal<Counts> g;
+  Counts& c = *g.state<Counts>();
+  g.hold(Key::Right);
+  g.repeat(Key::Right, 3);
+  g.release(Key::Right);
+  ZEN_CHECK_SAME(c.pressed, 1);
+  ZEN_CHECK_SAME(c.repeats, 4); // as it goes down, and three times more
+  ZEN_CHECK_NEAR(c.held, 4.0 / 60, 1e-9);
+
+  // A display of 144 pictures a second: as much time goes by, in more and shorter updates.
+  c.updates = 0, c.longest = 0;
+  g.display(144);
+  g.run(0.5);
+  ZEN_CHECK_SAME(c.updates, 72);
+  ZEN_CHECK_NEAR(c.longest, 1.0 / 144, 1e-12);
+  // A machine that needs the time of three for each: the updates are all made, with fewer pictures.
+  c.updates = 0;
+  g.display(60, 3);
+  g.run(1);
+  ZEN_CHECK_SAME(c.updates, 60);
+  g.step(4); // three with one picture, and one with the next
+  ZEN_CHECK_SAME(c.updates, 64);
+  c.pressed = 0;
+  g.press(Key::Right); // seen by the first of three
+  ZEN_CHECK_SAME(c.pressed, 1);
+  ZEN_CHECK_NEAR(c.held, 3.0 / 60, 1e-9);
+}

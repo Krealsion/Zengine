@@ -61,6 +61,9 @@ public:
   /// The hover card shown now, or null.
   Layout* card_now() const { return _card; }
 
+  /// The part of the window in which `c` can be seen: what the scrolls around it leave, or all of it.
+  Rectangle seen_in(const Component& c) const;
+
   /// Put where everything is scrolled to, and the like, into a Kept or back.
   void keep(Keeper& k);
 
@@ -74,7 +77,8 @@ private:
   void collect(Component& c, std::vector<Component*>& out) const;
   void move_focus(Vector2 toward);
   Component* with_key(const Input& raw, Component& c) const;
-  void keep(Component& c, const std::string& path, Kept* into, const Kept* from);
+  /// What `c` and all in it keep, each under its path: into `into`, or out of `from`.
+  void keep(Component& c, std::string& path, Keeper* into, const Kept* from);
   void hover(Component* c);
 
   Layout _root;

@@ -53,6 +53,7 @@ A test program run by itself takes words, and runs the tests whose names hold on
 |---|---|
 | `run(3)` | lets three seconds of the game go by |
 | `step(10)` | lets ten updates go by, sixty to a second |
+| `display(144)` | goes on as on a display that shows 144 pictures a second, with updates as short |
 | `press`, `hold`, `release` | one key: down and up, down, up |
 | `click`, `move_mouse`, `drag`, `turn_wheel` | the mouse |
 | `type("Ada")` | words, for the text box that has the keyboard, or a state that asks `input.typed()` |

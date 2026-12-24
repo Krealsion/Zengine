@@ -252,7 +252,10 @@ inline msg::Held held_by(loom::Switchboard& bus, loom::WeaveId id) {
   const auto held = loom::admit(loom::parse(bus.snapshot_bytes(id)), loom::schema_of<msg::Held>());
   return held.ok() ? loom::from_value<msg::Held>(held.value()) : msg::Held{};
 }
-inline loom::Bytes as_bytes(std::string_view s) { return loom::Bytes(s.begin(), s.end()); }
+inline loom::Bytes as_bytes(std::string_view s) {
+  const auto* const from = reinterpret_cast<const std::uint8_t*>(s.data());
+  return loom::Bytes(from, from + s.size()); // as bytes, which are copied all at once
+}
 inline std::string_view as_text(const loom::Bytes& b) {
   return {reinterpret_cast<const char*>(b.data()), b.size()};
 }

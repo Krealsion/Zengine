@@ -1088,9 +1088,17 @@ ZEN_TEST("a number dragged in the workbench is the one it was, also when the lis
 }
 
 ZEN_TEST("a step back goes past a picture that took two updates") {
+  static int made;
+  made = 0;
   struct Slows : GameState {
     int count = 0;
     ZEN_KEEP(count);
+    Slows() {
+      if (++made <= 15) return; // made once, and again for each step back: that was the last of them
+      SDL_Event e{};
+      e.type = SDL_EVENT_QUIT;
+      SDL_PushEvent(&e);
+    }
     void update(double dt) override {
       ++count;
       if (count == 10) std::this_thread::sleep_for(std::chrono::milliseconds(int(2500 * dt))); // two updates and a half
@@ -1111,7 +1119,7 @@ ZEN_TEST("a step back goes past a picture that took two updates") {
     o.recipe = Recipe{};
     o.headless = false;
     o.silent = o.workbench = true;
-    o.after = 1.5;
+    o.after = 60; // it ends itself long before, however slow the machine
     Player player(std::move(o));
     player.run();
     count = int(player.now().at("states/0/kept/count")->as_whole().value_or(0));
