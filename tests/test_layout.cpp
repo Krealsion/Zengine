@@ -1251,3 +1251,27 @@ ZEN_TEST("a slider with steps stops at the last of them, and not between") {
   to_the_end(c);
   ZEN_CHECK_SAME(value, 0.3); // a step that a double cannot say is still the last
 }
+
+ZEN_TEST("Enter and Space click what has the keyboard, before a button whose key they are") {
+  Screen s;
+  std::string did;
+  s.root.add<Button>("a").on_click([&] { did += 'a'; });
+  auto& b = s.root.add<Button>("b").key(Key::Enter).on_click([&] { did += 'b'; });
+  s.root.add<Button>("c").key(Key::Space).on_click([&] { did += 'c'; });
+  b.context_menu([&](Vector2) {
+    return std::vector<MenuItem>{{"1", [&] { did += '1'; }}, {"2", [&] { did += '2'; }}};
+  });
+  s.laid();
+  Hands h{s};
+  h.keys({Key::Enter}), h.keys({Key::Space});
+  ZEN_CHECK_SAME(did, std::string("bc")); // nothing has the keyboard
+  h.keys({Key::Tab});
+  h.keys({Key::Enter}), h.keys({Key::Space});
+  ZEN_CHECK_SAME(did, std::string("bcaa"));
+  did.clear();
+  const Vector2 on = b.box().center();
+  h.frame({at(Event::Kind::MouseDown, on, std::int64_t(Mouse::Right))});
+  h.frame({at(Event::Kind::MouseUp, on, std::int64_t(Mouse::Right))});
+  h.keys({Key::Down}), h.keys({Key::Enter});
+  ZEN_CHECK_SAME(did, std::string("2"));
+}

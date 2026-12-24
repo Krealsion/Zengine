@@ -1,5 +1,6 @@
 #include <zengine/ui/interface.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <typeinfo>
@@ -275,7 +276,17 @@ void Interface::handle(const Input& raw, Input& left) {
     left.take_keys();
     return;
   }
-  if (Component* c = with_key(raw, _root)) {
+  // What has the keyboard is clicked by these, and an open menu is gone through by the arrows,
+  // before either is a button's own key.
+  static constexpr Key clicks[] = {Key::Enter, Key::PadEnter, Key::Space};
+  static constexpr std::pair<Key, Vector2> ways[] = {{Key::Up, {0, -1}}, {Key::Down, {0, 1}},
+                                                     {Key::Left, {-1, 0}}, {Key::Right, {1, 0}}};
+  const bool in_menu = _open_menu && _focused && _focused->_parent == _open_menu;
+  const bool by_focus = _focused && (_by_keys || in_menu);
+  const auto pressed = [&](Key k) { return raw.pressed(k); };
+  const bool used = (by_focus && std::ranges::any_of(clicks, pressed)) ||
+                    (in_menu && std::ranges::any_of(ways, pressed, [](const auto& way) { return way.first; }));
+  if (Component* c = used ? nullptr : with_key(raw, _root)) {
     left.take(c->_key);
     click(*c);
     return;
@@ -292,16 +303,15 @@ void Interface::handle(const Input& raw, Input& left) {
       focus(all[next], true);
       left.take(Key::Tab);
     }
-  } else if (_focused && (_by_keys || (_open_menu && _focused->_parent == _open_menu))) {
-    for (const auto& [key, way] : {std::pair{Key::Up, Vector2{0, -1}}, {Key::Down, Vector2{0, 1}},
-                                   {Key::Left, Vector2{-1, 0}}, {Key::Right, Vector2{1, 0}}}) {
+  } else if (by_focus) {
+    for (const auto& [key, way] : ways) {
       if (raw.repeated(key)) {
         move_focus(way);
         left.take(key);
         return;
       }
     }
-    for (const Key key : {Key::Enter, Key::PadEnter, Key::Space}) {
+    for (const Key key : clicks) {
       if (raw.pressed(key)) {
         left.take(key);
         click(*_focused);
