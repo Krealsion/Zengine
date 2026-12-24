@@ -4,6 +4,10 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__linux__)
+#include <algorithm>
+#include <sys/eventfd.h>
+#include <unistd.h>
 #endif
 
 namespace zen {
@@ -18,6 +22,15 @@ Bell::~Bell() {
 void Bell::ring() noexcept {
   _rung = true; // before the event: who is woken by it finds this set
   if (_handle) SetEvent(reinterpret_cast<HANDLE>(std::intptr_t(_handle)));
+}
+#elif defined(__linux__)
+Bell::Bell() : _handle(std::max(0, eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC))) {}
+Bell::~Bell() {
+  if (_handle) close(int(_handle));
+}
+void Bell::ring() noexcept {
+  _rung = true; // before the event: who is woken by it finds this set
+  if (_handle) (void)!eventfd_write(int(_handle), 1);
 }
 #else
 Bell::Bell() = default;

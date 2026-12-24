@@ -70,6 +70,15 @@ ctest --test-dir build-asan -C Release --output-on-failure
 It needs AddressSanitizer, which Visual Studio's installer has under Individual components. The
 cases of `test-player` are tests of their own there.
 
+### On Linux
+
+GCC 14 or newer, CMake 4.2, Ninja, and SDL3 installed where CMake finds it: on Ubuntu 26.04 that is `g++ cmake
+ninja-build libsdl3-dev`. GCC 15.2 with SDL 3.4 is what was tried. The tests need no display.
+
+```bash
+cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure
+```
+
 Every test runs on your own machine, and nothing runs them for you after a push. So say in the pull
 request what you ran, at which commit, and with which compiler. A green says that nothing
 complained: look too at whether the test that matters was among those that ran.

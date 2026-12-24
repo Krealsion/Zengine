@@ -92,6 +92,13 @@ std::string color_at(const Bitmap& b, int x, int y) {
   return std::format("{} {} {}", p[0], p[1], p[2]);
 }
 
+std::string on_clipboard() {
+  char* const words = SDL_GetClipboardText();
+  const std::string out = words;
+  SDL_free(words);
+  return out;
+}
+
 /// Numbers that a game should not say, among some that it may.
 double wild(Random& r) {
   constexpr double inf = std::numeric_limits<double>::infinity();
@@ -124,18 +131,22 @@ ZEN_TEST("a name leads to a file in the game's own folder, and nowhere else") {
   ZEN_CHECK(own.font("one more.ttf") == Font::basic());
 }
 
-#if defined(_WIN32)
 ZEN_TEST("a folder that leads out of the game's is not gone into, and what is behind it is not handed over") {
   const Folder folder;
   fs::create_directories(folder.path / "private");
   folder.write("private/letter.txt", "for nobody");
   folder.write("assets/mine.txt", "for the game");
   const std::string there = (folder.path / "assets" / "out").string(), to = (folder.path / "private").string();
+#if defined(_WIN32)
   ZEN_CHECK_SAME(std::system(("cmd /c mklink /J \"" + there + "\" \"" + to + "\" >nul").c_str()), 0);
+#else
+  fs::create_directory_symlink(to, there);
+  fs::create_symlink(fs::path(to) / "letter.txt", folder.path / "assets" / "letter.txt"); // and a file that is one
+#endif
   ZEN_CHECK(fs::exists(folder.path / "assets" / "out" / "letter.txt")); // it does lead there
   Assets own(folder.path / "assets");
   own.stay_inside(true);
-  ZEN_CHECK(!own.read("out/letter.txt"));
+  ZEN_CHECK(!own.read("out/letter.txt") && !own.read("letter.txt"));
   const msg::Files files = files_of(folder.path / "assets", 1 << 20, nullptr);
   ZEN_CHECK_SAME(files.files.size(), 1u);
   ZEN_CHECK_SAME(files.files[0].name, "mine.txt");
@@ -148,7 +159,11 @@ ZEN_TEST("held to a folder, a stranger is given what is in that one and nothing 
   fs::create_directories(mine / "deep");
   for (const char* name : {"ship.png", "deep/ship.png"}) folder.write(fs::path("assets") / name, picture(3, 2)), folder.write(fs::path("private") / name, picture(5, 4));
   const auto leads = [&](const fs::path& from, const fs::path& to) {
+#if defined(_WIN32)
     ZEN_CHECK_SAME(std::system(("cmd /c mklink /J \"" + from.string() + "\" \"" + to.string() + "\" >nul").c_str()), 0);
+#else
+    fs::create_directory_symlink(to, from);
+#endif
   };
   Assets own(assets);
   const auto wide = [&](const char* name) {
@@ -156,7 +171,10 @@ ZEN_TEST("held to a folder, a stranger is given what is in that one and nothing 
     return own.image_size(name).x;
   };
   own.hold_to(assets);
-  ZEN_CHECK(wide("ship.png") == 3 && wide("deep/ship.png") == 3 && wide("SHIP.png") == 3);
+  ZEN_CHECK(wide("ship.png") == 3 && wide("deep/ship.png") == 3);
+#if defined(_WIN32)
+  ZEN_CHECK_SAME(wide("SHIP.png"), 3); // one file, however its name is said
+#endif
   ZEN_CHECK_SAME(files_of(assets, 1 << 20, nullptr).files.size(), 2u);
   ZEN_CHECK_SAME(detail::bytes_in(assets, "ship.png", 8).value_or("").size(), 8u);
 
@@ -208,7 +226,6 @@ ZEN_TEST("held to a folder, a stranger is given what is in that one and nothing 
   ZEN_CHECK(ours > 0 && turned > 5);
   ZEN_CHECK_SAME(theirs, 0);
 }
-#endif
 
 ZEN_TEST("a stranger's window is no larger than a window, and its picture no more than a picture") {
   Shown w;
@@ -279,17 +296,17 @@ ZEN_TEST("words of a stranger's reach the clipboard only after a key or a click 
   Shown w;
   SDL_SetClipboardText("the person's own");
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "the person's own");
+  ZEN_CHECK_SAME(on_clipboard(), "the person's own");
   ZEN_CHECK(w.screen->refused().find("clipboard") != std::string::npos);
   w.screen->pretend(w.screen->game, {std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::C), 0, 0, ""}); // no person did that
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "the person's own");
+  ZEN_CHECK_SAME(on_clipboard(), "the person's own");
   SDL_Event e{};
   e.type = SDL_EVENT_KEY_DOWN, e.key.scancode = SDL_SCANCODE_C;
   SDL_PushEvent(&e);
   w.screen->listen();
   w.say(msg::Copy{"something else"});
-  ZEN_CHECK_SAME(std::string(SDL_GetClipboardText()), "something else");
+  ZEN_CHECK_SAME(on_clipboard(), "something else");
 }
 
 ZEN_TEST("a stranger's saves do not fill the disk") {

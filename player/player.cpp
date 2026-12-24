@@ -16,6 +16,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace zen {
@@ -26,6 +29,11 @@ using detail::utf8;
 namespace {
 
 constexpr double bench_width = 372;
+#if defined(_WIN32)
+constexpr bool waits_for_the_window = true;
+#else
+constexpr bool waits_for_the_window = false;
+#endif
 constexpr const char* other_zengine = "was built with another Zengine, so it cannot begin here. Build it again.";
 /// How much may be spent on remembering moments.
 constexpr std::size_t most_moments = 256u << 20;
@@ -101,9 +109,21 @@ Conductor::~Conductor() {
   if (wakes) CloseHandle(reinterpret_cast<HANDLE>(std::intptr_t(wakes)));
 }
 #else
-void Conductor::on(const msg::WakeOn&, loom::Mail&) {}
-bool Conductor::woken() { return false; }
-Conductor::~Conductor() = default;
+void Conductor::on(const msg::WakeOn& m, loom::Mail& mail) {
+  if (mail.sender() != game) return;
+  // A copy of our own: the game's goes with its code, when that is replaced.
+  const int copy = m.event > 0 ? fcntl(int(m.event), F_DUPFD_CLOEXEC, 1) : -1;
+  if (copy < 0) return;
+  if (wakes) close(int(wakes));
+  wakes = copy;
+}
+bool Conductor::woken() {
+  std::uint64_t rung = 0; // read before the update it is for: what comes after this wakes the game again
+  return wakes && read(int(wakes), &rung, sizeof rung) == sizeof rung;
+}
+Conductor::~Conductor() {
+  if (wakes) close(int(wakes));
+}
 #endif
 
 Player::Player(Options options)
@@ -114,8 +134,8 @@ Player::Player(Options options)
     loom::host::WaitSet set;
 #if defined(_WIN32)
     set.messages = true;
-    if (_conductor && _conductor->wakes) set.handles.push_back(_conductor->wakes);
 #endif
+    if (_conductor && _conductor->wakes) set.handles.push_back(_conductor->wakes);
     return set;
   });
 
@@ -181,7 +201,17 @@ fs::path Player::copy_of(const Loaded& w) {
   // compiler is free to make the next one.
   fs::create_directories(_running_folder);
   const fs::path to = _running_folder / std::format("{}-{}{}", w.name, ++_copies, utf8(w.file.extension()));
-  fs::copy_file(w.file, to, fs::copy_options::overwrite_existing);
+  // Under its own name once it is known to be whole: nothing was written to the file meanwhile.
+  fs::path part = to;
+  part += ".part";
+  const auto stamp = fs::last_write_time(w.file);
+  fs::copy_file(w.file, part, fs::copy_options::overwrite_existing);
+  if (fs::last_write_time(w.file) != stamp) {
+    std::error_code ignored;
+    fs::remove(part, ignored);
+    throw fs::filesystem_error("it is still being written", w.file, std::make_error_code(std::errc::text_file_busy));
+  }
+  fs::rename(part, to);
   return to;
 }
 
@@ -204,12 +234,13 @@ bool Player::renew(Loaded& w) {
   const fs::path before = w.running;
   fs::path fresh;
   try {
+    const auto stamp = fs::last_write_time(w.file); // as it was copied: what is written after that is newer code
+    const auto size = fs::file_size(w.file);
     fresh = copy_of(w);
+    w.stamp = stamp, w.size = size;
   } catch (const fs::filesystem_error&) {
     return false; // still being written: the next look finds it whole
   }
-  w.stamp = fs::last_write_time(w.file);
-  w.size = fs::file_size(w.file);
 
   const double from = now_ms();
   const loom::ReloadResult r = _kernel->reload_from(w.name, utf8(fresh));
@@ -285,8 +316,11 @@ void Player::look_for_new_code() {
     const auto stamp = fs::last_write_time(w.file, bad);
     const auto size = bad ? 0 : fs::file_size(w.file, bad);
     if (bad || size == 0 || (stamp == w.stamp && size == w.size)) continue;
-    // Seen twice the same before it is taken, so a file still being written is left alone.
-    if (std::exchange(w.changing, true)) w.changing = !renew(w);
+    // Taken once it has stood as it is for a moment. Windows gives nobody a file that is being written; Linux does,
+    // and half of a library is no code.
+    const double now = now_ms();
+    if (!std::exchange(w.changing, true) || stamp != w.next_stamp || size != w.next_size) w.next_stamp = stamp, w.next_size = size, w.next_since = now;
+    else if (now - w.next_since >= 100) w.changing = !renew(w);
   }
 }
 
@@ -601,9 +635,11 @@ int Player::run() {
       (void)_wait.after_turn(0);
     } else if ((still || stands) && !_bench_open && over.empty()) {
       // Nothing moves. The wait ends when the player does something; while the game is being made
-      // it also ends ten times a second, to look whether its code changed.
+      // it also ends ten times a second, to look whether its code changed. What the player does comes
+      // to SDL alone on Linux, and to nothing that can be waited on, so there it is looked for.
       const bool expects = developing() || _scripted < _options.script.size() || _options.after > 0;
-      if (expects) (void)_wait.after_turn(100);
+      if (!waits_for_the_window) (void)_wait.after_turn(15);
+      else if (expects) (void)_wait.after_turn(100);
       else (void)_wait.after_turn();
       gathered = step_ms; // what was slept through is not caught up with
       _played += (now_ms() - std::exchange(last, now_ms())) / 1000;

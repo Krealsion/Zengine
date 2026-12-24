@@ -85,7 +85,11 @@ std::string detail::utf8(const std::filesystem::path& path) {
   }
 #endif
   const std::u8string s = std::filesystem::path(name).u8string();
+#ifdef _WIN32
   return {s.begin(), s.end()};
+#else
+  return whole_text(std::string_view(reinterpret_cast<const char*>(s.data()), s.size())); // Linux lets any bytes into one
+#endif
 }
 
 bool detail::inside([[maybe_unused]] const std::filesystem::path& folder, [[maybe_unused]] std::string_view name) {

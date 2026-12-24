@@ -23,6 +23,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 using namespace zen;
@@ -165,7 +167,6 @@ public:
   ZEN_KEEP(third, many);
 };
 
-#if defined(_WIN32)
 /// A game that rests, and what a thread beside it sees and does. The thread is the test's, as the
 /// waker's own way to the game is all that is tried.
 struct Beside {
@@ -195,23 +196,58 @@ public:
   Shows() { root.add<Image>("one.png"); }
 };
 
-/// Something happens to the window. SDL's own events do not end the player's wait: a message does.
-void to_window(DWORD game, SDL_EventType what) {
+#if defined(_WIN32)
+using Thread = DWORD;
+Thread this_thread() { return GetCurrentThreadId(); }
+/// Ends the player's wait, which SDL's own events do not: a message does.
+void look_up(Thread game) { PostThreadMessageW(game, WM_NULL, 0, 0); }
+/// What it has used of a processor until now, in ms.
+std::int64_t spent_by(Thread game) {
+  const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, game);
+  FILETIME made, ended, kernel, user;
+  ZEN_CHECK(GetThreadTimes(thread, &made, &ended, &kernel, &user));
+  CloseHandle(thread);
+  return (std::int64_t(kernel.dwLowDateTime) + user.dwLowDateTime) / 10000;
+}
+/// Where a real window may be that no screen shows: a desktop of the test's own.
+struct Unshown {
+  HDESK desk = CreateDesktopW(std::format(L"zengine-test-{}", GetCurrentProcessId()).c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+  Unshown() { ZEN_CHECK(desk && SetThreadDesktop(desk)); }
+  ~Unshown() { CloseDesktop(desk); }
+};
+#else
+using Thread = pid_t;
+Thread this_thread() { return gettid(); }
+void look_up(Thread) {} // it looks by itself
+std::int64_t spent_by(Thread game) {
+  std::ifstream in(std::format("/proc/self/task/{}/schedstat", game));
+  std::int64_t ns = 0;
+  in >> ns;
+  ZEN_CHECK(ns > 0);
+  return ns / 1'000'000;
+}
+/// SDL's own window that is nowhere: a test has no display to count on.
+struct Unshown {
+  Unshown() { SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); }
+  ~Unshown() { SDL_ResetHint(SDL_HINT_VIDEO_DRIVER); }
+};
+#endif
+
+/// Something happens to the window.
+void to_window(Thread game, SDL_EventType what) {
   SDL_Event e{};
   e.type = what;
   SDL_PushEvent(&e);
-  PostThreadMessageW(game, WM_NULL, 0, 0);
+  look_up(game);
 }
-/// Runs a game in a real window, on a desktop of the test's own that no screen shows, with `other`
-/// beside it, and closes the window when that is done. `how` may change its options; `after` is given
-/// the player once it has run.
+/// Runs a game in a window that no screen shows, with `other` beside it, and closes the window when that is done.
+/// `how` may change its options; `after` is given the player once it has run.
 template <class First = Waits>
-void run_beside(const std::function<void(DWORD game)>& other, const std::function<void(Player::Options&)>& how = {},
+void run_beside(const std::function<void(Thread game)>& other, const std::function<void(Player::Options&)>& how = {},
                 const std::function<void(const Player&)>& after = {}) {
-  std::atomic<DWORD> game = 0;
+  std::atomic<Thread> game = 0;
   std::thread thread([&] {
-    const HDESK desk = CreateDesktopW(std::format(L"zengine-test-{}", GetCurrentProcessId()).c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
-    ZEN_CHECK(desk && SetThreadDesktop(desk));
+    const Unshown place;
     ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
     {
       Folder folder;
@@ -219,12 +255,11 @@ void run_beside(const std::function<void(DWORD game)>& other, const std::functio
       o.headless = false, o.silent = true;
       if (how) how(o);
       Player player(std::move(o));
-      game = GetCurrentThreadId();
+      game = this_thread();
       ZEN_CHECK_SAME(player.run(), 0);
       if (after) after(player);
     }
     SDL_Quit();
-    CloseDesktop(desk);
   });
   while (game == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   other(game);
@@ -248,7 +283,6 @@ void wake_with_something() {
   const std::lock_guard lock(beside->m);
   beside->waker.wake();
 }
-#endif
 
 struct Wisher : loom::WeaveBase<Wisher, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::WindowWish, msg::Picture>> {
   void on(const msg::Note&, loom::Mail&) {}
@@ -368,8 +402,16 @@ ZEN_TEST("a file in the saves folder is no trouble, whatever letters are in its 
   const Folder folder;
   const fs::path saves = folder.path / "saves";
   fs::create_directories(saves);
+#if defined(_WIN32)
   for (const wchar_t* name : {L"\u65e5\u672c.txt", L"\xd83d\xde00.save.json", L"half \xd83d.txt", L"half \xdc00.save.json"})
+#else // where a name is bytes, and they need not be a text
+  for (const char* name : {"\xe6\x97\xa5\xe6\x9c\xac.txt", "\xf0\x9f\x98\x80.save.json", "half \xed\xa0\xbd.txt", "half \xff.save.json"})
+#endif
     std::ofstream(saves / name) << "{}";
+  for (const auto& each : fs::directory_iterator(saves)) {
+    const std::string name = detail::utf8(each.path().filename());
+    ZEN_CHECK_SAME(detail::whole_text(name), name); // Loom refuses a message for one byte that is none
+  }
   Shelf shelf(saves);
   for (const msg::Save& s : shelf.all()) ZEN_CHECK(!s.slot.empty());
 }
@@ -561,7 +603,7 @@ ZEN_TEST("a game in a folder with any letters in its name runs, with its files, 
 
   // Handed out, it is a folder that is put anywhere.
   fs::copy(fs::path(PONG_SHIP).parent_path(), here / "pong", fs::copy_options::recursive);
-  const std::string pong = words(here / "pong" / "pong.exe"), saves = words(here / "saves"),
+  const std::string pong = words(here / "pong" / fs::path(PONG_SHIP).filename()), saves = words(here / "saves"),
                     second = words(here / u8"\u672c.png");
   const char* const run[] = {pong.c_str(), "--saves", saves.c_str(), "--picture", second.c_str(), nullptr};
   SDL_Process* process = SDL_CreateProcess(run, false);
@@ -646,11 +688,10 @@ ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in tha
   SDL_Quit();
 }
 
-#if defined(_WIN32)
 ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a moment, and rests again") {
   Beside b;
   beside = &b;
-  run_beside([&](DWORD) {
+  run_beside([&](Thread) {
     ZEN_CHECK(at_rest());
     const int before = b.updates;
     wake_with_something();
@@ -666,23 +707,16 @@ ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a m
 ZEN_TEST("a game whose window is put away is not updated by a wake, takes it up when shown, and does not spin") {
   Beside b;
   beside = &b;
-  run_beside([&](DWORD game) {
+  run_beside([&](Thread game) {
     ZEN_CHECK(at_rest());
     to_window(game, SDL_EVENT_WINDOW_MINIMIZED);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     const int before = b.updates;
-    const auto spent = [&] {
-      const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, game);
-      FILETIME made, ended, kernel, user;
-      ZEN_CHECK(GetThreadTimes(thread, &made, &ended, &kernel, &user));
-      CloseHandle(thread);
-      return (std::int64_t(kernel.dwLowDateTime) + user.dwLowDateTime) / 10000;
-    };
-    const auto from = spent();
+    const auto from = spent_by(game);
     wake_with_something();
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
     ZEN_CHECK_SAME(b.updates.load(), before);
-    ZEN_CHECK(spent() - from < 200);
+    ZEN_CHECK(spent_by(game) - from < 200);
     to_window(game, SDL_EVENT_WINDOW_SHOWN);
     ZEN_CHECK(within(300, [&] { return b.taken == 1; }));
   });
@@ -696,7 +730,7 @@ ZEN_TEST("a picture that is saved again is seen at once in a game that rests") {
   const auto save = [&](const std::string& what) { std::ofstream(folder.path / "one.png", std::ios::binary) << what; };
   save(good);
   run_beside<Shows>(
-      [&](DWORD) {
+      [&](Thread) {
         ZEN_CHECK(at_rest());
         // What is drawn cannot be asked for. That what is saved now cannot be drawn is said by who draws it.
         save(half);
@@ -710,7 +744,6 @@ ZEN_TEST("a picture that is saved again is seen at once in a game that rests") {
       },
       [](const Player& player) { ZEN_CHECK_SAME(times_said(player, {"one.png could not be read"}), 1); });
 }
-#endif
 
 ZEN_TEST("a folder that is watched says once that a file in it came, was written or went, and rests otherwise") {
   const Folder folder;

@@ -88,6 +88,9 @@ private:
     std::uintmax_t size = 0;
     loom::WeaveId id;
     bool changing = false;            ///< it was different at the last look too
+    std::filesystem::file_time_type next_stamp{}; ///< what was there then, and since when it is so
+    std::uintmax_t next_size = 0;
+    double next_since = 0;
   };
   struct Moment {
     std::int64_t step = 0;

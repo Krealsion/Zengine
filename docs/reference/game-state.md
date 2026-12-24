@@ -53,7 +53,7 @@ to come to rest.
 
 Many calls before that update are one update: look there for all that has come. A window that is put
 away or paused is not updated; the update comes when it goes on, so put a limit on what is gathered
-until then. In a `Rehearsal` nothing waits, and `wake()` does nothing. Windows only.
+until then. In a `Rehearsal` nothing waits, and `wake()` does nothing.
 
 ## The stack
 
