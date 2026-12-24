@@ -263,7 +263,7 @@ double come_to(const Size& s, double room, double natural) {
 }
 
 /// Share what is left over among those that fill. One that reaches its own limit gives the rest
-/// back to the others.
+/// back to the others, or takes from them what it needs beyond its share.
 void share_out(double left, const std::vector<Component*>& all, std::vector<double>& sizes,
                const auto& size_of, const auto& limit) {
   std::vector<bool> settled(all.size());
@@ -273,18 +273,25 @@ void share_out(double left, const std::vector<Component*>& all, std::vector<doub
       if (size_of(*all[i]).kind == Size::Kind::Fill && !settled[i]) shares += size_of(*all[i]).amount;
     if (shares <= 0) return;
     const double each = std::max(0.0, left) / shares;
-    bool again = false;
+    // Two limits may pull against each other: one that is held up leaves less for one that is held
+    // down, whose limit may then be none. So only those on the side that weighs more settle in one
+    // round, and the others are asked again.
+    double beyond = 0;
+    std::vector<double> off(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
       const Size& s = size_of(*all[i]);
       if (s.kind != Size::Kind::Fill || settled[i]) continue;
       sizes[i] = limit(*all[i], each * s.amount + s.plus);
-      if (sizes[i] != each * s.amount + s.plus) {
-        settled[i] = true;
-        left -= sizes[i];
-        again = true;
-      }
+      beyond += off[i] = sizes[i] - (each * s.amount + s.plus);
     }
-    if (!again) return;
+    bool again = false;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      if (beyond > 0 ? off[i] <= 0 : beyond < 0 ? off[i] >= 0 : off[i] == 0) continue;
+      settled[i] = true;
+      left -= sizes[i];
+      again = true;
+    }
+    if (!again || beyond == 0) return;
   }
 }
 

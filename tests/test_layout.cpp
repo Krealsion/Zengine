@@ -1191,3 +1191,26 @@ ZEN_TEST("a scroll's bar is taken hold of where it is seen, also over what is in
   h.drag({193, 10}, {193, 10}); // the bar has gone down from here, and a button is seen
   ZEN_CHECK_SAME(clicks, 1);
 }
+
+ZEN_TEST("fills keep to their limits and to the room there is, where both can be had") {
+  Screen s;
+  auto& row = s.root.add<Layout>().horizontal().size(fill(), 10);
+  auto& side = row.add<Space>().size(fill(), 10).max_width(250);
+  auto& main = row.add<Space>().size(fill(), 10).min_width(600);
+  s.laid(800);
+  ZEN_CHECK_SAME(side.box().width, 200.0); // the side gives way before the row is too wide
+  ZEN_CHECK_SAME(main.box().right(), 800.0);
+  s.laid(1000);
+  ZEN_CHECK_SAME(side.box().width, 250.0);
+  ZEN_CHECK_SAME(main.box().right(), 1000.0);
+  s.laid(500);
+  ZEN_CHECK_SAME(main.box().width, 600.0); // where they cannot, the limit holds
+
+  // One held up and one held down at once, with room left for the first.
+  row.clear();
+  auto& a = row.add<Space>().size(fill(1), 10).min_width(180);
+  auto& b = row.add<Space>().size(fill(3), 10).max_width(60);
+  s.laid(400);
+  ZEN_CHECK_SAME(b.box().width, 60.0);
+  ZEN_CHECK_SAME(a.box().width, 340.0);
+}
