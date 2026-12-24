@@ -79,9 +79,10 @@ ninja-build libsdl3-dev`. GCC 15.2 with SDL 3.4 is what was tried. The tests nee
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure
 ```
 
-Every test runs on your own machine, and nothing runs them for you after a push. So say in the pull
-request what you ran, at which commit, and with which compiler. A green says that nothing
-complained: look too at whether the test that matters was among those that ran.
+GitHub types the same lines for every pull request, on Windows and on Linux:
+[test.yml](.github/workflows/test.yml). Run them on your own machine first, and say in the pull request
+what you ran, at which commit, and with which compiler. A green says that nothing complained: look too
+at whether the test that matters was among those that ran.
 
 ## Make a change
 
