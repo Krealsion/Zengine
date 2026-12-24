@@ -393,8 +393,17 @@ void Interface::lay_out(Vector2 size, double dt) {
 void Interface::draw(Graphics& g) {
   const auto letters = g.font(_theme->font);
   _root.draw_all(g);
-  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty())
-    g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty()) {
+    // The ring stands outside the box and is drawn over all, so it is cut off here where a scroll
+    // around the part cuts the part off, with room for the ring itself at the edge.
+    std::optional<Rectangle> seen;
+    for (const Layout* l = _focused->_parent; l; l = l->_parent)
+      if (l->clips()) seen = seen ? seen->common(l->_box) : l->_box;
+    if (!seen || seen->overlaps(_focused->_box)) {
+      const auto only = g.clipped(seen ? seen->grown(4) : Rectangle{{}, _size});
+      g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+    }
+  }
 
   const auto over = g.layer(1000);
   if (_focused && _focused->_shown && !_focused->popup().empty()) _focused->draw_popup(g);

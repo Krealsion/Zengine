@@ -1152,3 +1152,26 @@ ZEN_TEST("Tab brings what it reaches into view, also in a scroll within a scroll
   ZEN_CHECK_SAME(s.ui.focused()->words(), std::string("in 18"));
   ZEN_CHECK(seen(window) && seen(inner.box()));
 }
+
+ZEN_TEST("the ring around what has the keyboard goes out of view with it") {
+  Screen s;
+  s.root.add<Text>("a heading").height(60);
+  auto& scroll = s.root.add<ScrollView>().size(fill(), 100);
+  for (int i = 0; i < 10; ++i) scroll.add<Button>("{}", i).height(40);
+  s.laid();
+  Hands{s}.keys({Key::Tab});
+  const auto ring = [&](double scrolled) -> std::optional<Rectangle> {
+    scroll.scroll_to({0, scrolled});
+    for (int k = 0; k < 60; ++k) s.laid();
+    Graphics g({400, 300}, &s.assets);
+    s.ui.draw(g);
+    for (const Mark& m : read_ink(g.take_ink()))
+      if (m.kind == Mark::Kind::Stroke && m.color == s.theme.accent)
+        return m.clip ? m.box.common(*m.clip) : m.box;
+    return std::nullopt;
+  };
+  ZEN_CHECK(ring(0) == s.ui.focused()->box().grown(3)); // whole, at the very edge of the scroll too
+  const auto half = ring(20);
+  ZEN_CHECK(half && half->top() >= scroll.box().top() - 4 && half->bottom() > scroll.box().top());
+  ZEN_CHECK(!ring(100)); // and not over the heading
+}
