@@ -159,6 +159,10 @@ void Screen::on(const msg::WindowWish& asked, loom::Mail& mail) {
                                SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
                                    (m.resizable ? SDL_WINDOW_RESIZABLE : SDL_WindowFlags{0}));
     if (!_window) throw sdl_error("The window could not be opened");
+#if defined(__linux__)
+    // Where there is no OpenGL SDL would take Vulkan, and by that no plain shape is drawn (SDL 3.4 with Mesa's lavapipe).
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "opengl,opengles2,software", SDL_HINT_DEFAULT);
+#endif
     _renderer = SDL_CreateRenderer(_window, nullptr);
     if (!_renderer) throw sdl_error("The window could not be drawn in");
     SDL_SetRenderVSync(_renderer, 1);
