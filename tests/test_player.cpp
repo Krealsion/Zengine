@@ -32,7 +32,7 @@ namespace {
 
 /// A folder of this test's own, whatever else runs beside it, gone when it is over.
 struct Folder {
-  fs::path path = fs::temp_directory_path() / std::format("zengine-test-{:08x}{:08x}", std::random_device{}(), std::random_device{}());
+  fs::path path = fs::canonical(fs::temp_directory_path()) / std::format("zengine-test-{:08x}{:08x}", std::random_device{}(), std::random_device{}());
   Folder() { fs::create_directories(path); }
   ~Folder() {
     std::error_code ignored;

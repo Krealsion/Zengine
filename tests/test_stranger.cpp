@@ -8,11 +8,13 @@
 #include <zengine/bitmap.hpp>
 #include <zengine/rehearsal.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <random>
+#include <thread>
 
 using namespace zen;
 namespace fs = std::filesystem;
@@ -20,7 +22,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Folder {
-  fs::path path = fs::temp_directory_path() / std::format("zengine-stranger-{:08x}{:08x}", std::random_device{}(), std::random_device{}());
+  fs::path path = fs::canonical(fs::temp_directory_path()) / std::format("zengine-stranger-{:08x}{:08x}", std::random_device{}(), std::random_device{}());
   Folder() { fs::create_directories(path / "assets" / "deep"); }
   ~Folder() {
     std::error_code ignored;
@@ -138,6 +140,73 @@ ZEN_TEST("a folder that leads out of the game's is not gone into, and what is be
   ZEN_CHECK_SAME(files.files.size(), 1u);
   ZEN_CHECK_SAME(files.files[0].name, "mine.txt");
   fs::remove(there);
+}
+
+ZEN_TEST("held to a folder, a stranger is given what is in that one and nothing of what takes its place") {
+  const Folder folder;
+  const fs::path assets = folder.path / "assets", aside = folder.path / "aside", mine = folder.path / "private";
+  fs::create_directories(mine / "deep");
+  for (const char* name : {"ship.png", "deep/ship.png"}) folder.write(fs::path("assets") / name, picture(3, 2)), folder.write(fs::path("private") / name, picture(5, 4));
+  const auto leads = [&](const fs::path& from, const fs::path& to) {
+    ZEN_CHECK_SAME(std::system(("cmd /c mklink /J \"" + from.string() + "\" \"" + to.string() + "\" >nul").c_str()), 0);
+  };
+  Assets own(assets);
+  const auto wide = [&](const char* name) {
+    own.forget(); // as when its files changed
+    return own.image_size(name).x;
+  };
+  own.hold_to(assets);
+  ZEN_CHECK(wide("ship.png") == 3 && wide("deep/ship.png") == 3 && wide("SHIP.png") == 3);
+  ZEN_CHECK_SAME(files_of(assets, 1 << 20, nullptr).files.size(), 2u);
+  ZEN_CHECK_SAME(detail::bytes_in(assets, "ship.png", 8).value_or("").size(), 8u);
+
+  fs::rename(assets, aside), leads(assets, mine);
+  ZEN_CHECK(fs::exists(assets / "ship.png")); // it does lead there
+  ZEN_CHECK(wide("ship.png") == 0 && wide("deep/ship.png") == 0);
+  ZEN_CHECK(files_of(assets, 1 << 20, nullptr).files.empty());
+  fs::remove(assets), fs::rename(aside, assets);
+  ZEN_CHECK_SAME(wide("ship.png"), 3);
+
+  fs::rename(assets / "deep", aside), leads(assets / "deep", mine);
+  ZEN_CHECK(wide("ship.png") == 3 && wide("deep/ship.png") == 0);
+  ZEN_CHECK_SAME(files_of(assets, 1 << 20, nullptr).files.size(), 1u);
+  fs::remove(assets / "deep"), fs::rename(aside, assets / "deep");
+
+  own.hold_to({}); // to none
+  ZEN_CHECK_SAME(wide("ship.png"), 0);
+  own.hold_to(mine); // and to another, which is not where it looks by itself
+  ZEN_CHECK_SAME(wide("ship.png"), 5);
+
+  // Turned round again and again while it is read, it is one or nothing, and never the other.
+  own.hold_to(assets);
+  std::atomic<bool> over = false;
+  std::atomic<int> turned = 0;
+  std::thread turns([&] {
+    while (!over) {
+      std::error_code busy;
+      fs::rename(assets, aside, busy);
+      if (busy) continue;
+      fs::create_directory_symlink(mine, assets, busy); // a link of this kind may not be this account's to make
+      if (busy) leads(assets, mine);
+      ++turned;
+      std::this_thread::sleep_for(std::chrono::milliseconds(3));
+      while (fs::remove(assets, busy), busy) {}
+      while (fs::rename(aside, assets, busy), busy) {}
+    }
+  });
+  int ours = 0, theirs = 0;
+  for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2); std::chrono::steady_clock::now() < end;) {
+    const double seen = wide("ship.png");
+    ours += seen == 3, theirs += seen == 5;
+    for (const msg::File& f : files_of(assets, 1 << 20, nullptr).files) {
+      const auto size = png_size(std::string(as_text(f.bytes)));
+      if (size) ours += size->first == 3, theirs += size->first == 5;
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(100)); // no folder with an open file in it can be moved
+  }
+  over = true, turns.join();
+  ZEN_CHECK(ours > 0 && turned > 5);
+  ZEN_CHECK_SAME(theirs, 0);
 }
 #endif
 

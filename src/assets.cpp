@@ -4,9 +4,20 @@
 
 #include "files.hpp"
 
+#include <algorithm>
+
 #if !defined(__wasm__)
 #include <fstream>
 #include <iterator>
+#endif
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#elif !defined(__wasm__)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace zen {
@@ -16,6 +27,46 @@ std::optional<std::string> detail::file_bytes([[maybe_unused]] const std::filesy
   if (std::ifstream in(path, std::ios::binary); in) return std::string(std::istreambuf_iterator<char>(in), {});
 #endif
   return std::nullopt;
+}
+
+std::optional<std::string> detail::bytes_in([[maybe_unused]] const std::filesystem::path& real, [[maybe_unused]] std::string_view name,
+                                            [[maybe_unused]] std::size_t most) {
+  std::optional<std::string> out;
+#if !defined(__wasm__)
+  if (real.empty() || !inside(real, name)) return out;
+  std::filesystem::path::string_type folder = real.native();
+  if (folder.back() != std::filesystem::path::preferred_separator) folder += std::filesystem::path::preferred_separator;
+  // Opened, and then asked where it is: between a look and a reading anything may have been put in its way.
+  const std::filesystem::path file = real / path_of(name);
+#endif
+#if defined(_WIN32)
+  const HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return out;
+  std::wstring at(32768, L'\0');
+  at.resize(GetFinalPathNameByHandleW(h, at.data(), DWORD(at.size()), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS));
+  if (at.starts_with(L"\\\\?\\UNC\\")) at.replace(0, 8, L"\\\\"); // as std::filesystem::canonical has it
+  else if (at.starts_with(L"\\\\?\\")) at.erase(0, 4);
+  if (at.size() > folder.size() && CompareStringOrdinal(at.data(), int(folder.size()), folder.data(), int(folder.size()), TRUE) == CSTR_EQUAL) {
+    out.emplace();
+    char some[65536];
+    for (DWORD n = 0; out->size() < most && ReadFile(h, some, DWORD(std::min(sizeof some, most - out->size())), &n, nullptr) && n > 0;) out->append(some, n);
+  }
+  CloseHandle(h);
+#elif !defined(__wasm__)
+  const int f = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+  if (f < 0) return out;
+  std::string at(65536, '\0');
+  const auto length = ::readlink(("/proc/self/fd/" + std::to_string(f)).c_str(), at.data(), at.size());
+  at.resize(length > 0 ? std::size_t(length) : 0);
+  struct stat what{};
+  if (at.starts_with(folder) && ::fstat(f, &what) == 0 && S_ISREG(what.st_mode)) {
+    out.emplace();
+    char some[65536];
+    for (ssize_t n = 0; out->size() < most && (n = ::read(f, some, std::min(sizeof some, most - out->size()))) > 0;) out->append(some, std::size_t(n));
+  }
+  ::close(f);
+#endif
+  return out;
 }
 
 std::filesystem::path detail::path_of(std::string_view name) {
@@ -70,6 +121,7 @@ std::optional<std::string> Assets::read(const std::string& name) const {
     const auto at = _handed->find(name);
     return at == _handed->end() ? std::nullopt : std::optional(at->second);
   }
+  if (_real) return detail::bytes_in(*_real, name);
   if (_inside && !detail::inside(_folder, name)) return std::nullopt;
   return detail::file_bytes(_folder / detail::path_of(name));
 }
