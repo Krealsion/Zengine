@@ -9,6 +9,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug or Release" FORCE)
 endif()
 
+# All of it is linked into libraries too: a game's code, and a program that has the player in one.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 include(cmake/ZengineCompiler.cmake)
 
 # Before Loom: what is in one program is all checked, or none of it.
@@ -25,7 +28,10 @@ if(MSVC)
   # Not 4100: an update that has no use for `dt` is nothing to be warned of.
   target_compile_options(zengine-warnings INTERFACE /W4 /wd4100 /utf-8 /permissive- /MP)
 else()
-  target_compile_options(zengine-warnings INTERFACE -Wall -Wextra -Wno-unused-parameter)
+  # Not for an update that has no use for `dt`; nor for a look with a few of its parts said, which is how they are
+  # written here; nor for a reference to what is kept for good, which GCC takes for one to something passing.
+  target_compile_options(zengine-warnings INTERFACE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+                         $<$<CXX_COMPILER_ID:GNU>:-Wno-dangling-reference>)
 endif()
 
 # ---- the engine: everything a game is made with, and no window ----

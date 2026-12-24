@@ -146,7 +146,7 @@ ZEN_TEST("a letter made of itself, or of too many others, is left out, and at on
 
 ZEN_TEST("a sign or an emoji Basic lacks comes from the machine's fonts, an emoji in colour") {
   const Font& f = *Font::basic();
-  const char32_t star = 0x2605, check = 0x2714, smile = 0x1F600, joiner = 0x200D, choose = 0xFE0F;
+  [[maybe_unused]] const char32_t star = 0x2605, check = 0x2714, smile = 0x1F600, joiner = 0x200D, choose = 0xFE0F;
   ZEN_CHECK(!f.has(star) && !f.has(smile) && f.has(U'a'));
   // Basic draws what it has as before: a letter is not in colour and has no pixels of its own.
   ZEN_CHECK(!f.coloured(U'a') && f.draw(U'a', 40).pixels.empty());
