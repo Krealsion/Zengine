@@ -60,6 +60,8 @@ public:
 
   /// Whether it changes with `t`, so that it must be worked out again as time goes.
   bool moves() const { return _moves; }
+  /// How long it is: what one pixel of it costs.
+  std::size_t steps() const { return _steps.size(); }
   /// Pixels `width` by `height`, RGBA, for a box of `box_width` by `box_height` pixels at time
   /// `t`; outside a box rounded by `rounded` (in the box's pixels), clear.
   std::vector<std::uint8_t> pixels(int width, int height, double box_width, double box_height,

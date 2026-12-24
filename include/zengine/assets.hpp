@@ -33,6 +33,10 @@ public:
   /// The files themselves, by name, for a game that can read none: the folder is not looked in any more.
   void hand(std::shared_ptr<const std::map<std::string, std::string>> files);
 
+  /// Read nothing but what is in the folder itself, whatever name is asked for, and look at no other place to find
+  /// that out: for whoever shows what a game asks for that may not look at the rest of the machine.
+  void stay_inside(bool yes) { _inside = yes; }
+
   /// The file's bytes, or nothing when there is no such file.
   std::optional<std::string> read(const std::string& name) const;
   /// The font with that name, read once and kept. A name that begins `machine:` asks for one of
@@ -51,6 +55,7 @@ public:
 
 private:
   std::filesystem::path _folder;
+  bool _inside = false;
   std::shared_ptr<const std::map<std::string, std::string>> _handed;
   std::map<std::string, std::shared_ptr<const Font>> _fonts;
   std::map<std::string, Vector2> _images;

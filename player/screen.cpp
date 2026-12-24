@@ -1,9 +1,12 @@
 #include "screen.hpp"
 
+#include <zengine/words.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <map>
 #include <stdexcept>
 
@@ -77,6 +80,18 @@ SDL_HitTestResult SDLCALL frame_of(SDL_Window* w, const SDL_Point* at, void*) {
   if (at->y < edge) return SDL_HITTEST_DRAGGABLE;
   return SDL_HITTEST_NORMAL;
 }
+
+/// Why this is no picture that somebody means to be looked at, or nothing.
+std::string too_much(const std::vector<Mark>& marks) {
+  constexpr std::size_t most_marks = 50'000, most_corners = 500, most_letters = 200'000;
+  if (marks.size() > most_marks) return std::format("a picture of {} marks, where {} are the most", marks.size(), most_marks);
+  std::size_t letters = 0;
+  for (const Mark& m : marks) {
+    if (m.points.size() > most_corners) return std::format("a shape of {} corners, where {} are the most", m.points.size(), most_corners);
+    if ((letters += m.text.size() + m.font.size()) > most_letters) return std::format("a picture of more than {} letters", most_letters);
+  }
+  return {};
+}
 } // namespace
 
 Screen::Screen(Options options, Assets* assets) : _options(options), _assets(assets) {}
@@ -94,8 +109,24 @@ Screen::~Screen() {
   if (_unseen) SDL_DestroyWindow(_unseen);
 }
 
-void Screen::on(const msg::WindowWish& m, loom::Mail& mail) {
+void Screen::strict(bool yes) {
+  _strict = yes;
+  bound_painter();
+}
+
+void Screen::bound_painter() {
+  if (_painter) _painter->hold_to(_strict ? Painter::Bounds{100, 200, 64 << 20, 512} : Painter::Bounds{});
+}
+
+void Screen::on(const msg::WindowWish& asked, loom::Mail& mail) {
   if (mail.sender() != game.from) return; // the window is the game's, and the workbench a guest in it
+  msg::WindowWish m = asked;
+  if (_strict) {
+    SDL_Rect room{0, 0, 1920, 1080};
+    if (!_options.headless) SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &room);
+    m.width = std::clamp<std::int64_t>(m.width, 64, std::max(64, room.w)), m.height = std::clamp<std::int64_t>(m.height, 64, std::max(64, room.h));
+    if (m.title.size() > 200) m.title = detail::whole_text(m.title.substr(0, 200));
+  }
   const bool first = !_wished;
   const bool resize = first || m.width != _wish.width || m.height != _wish.height;
   _wish = m;
@@ -142,6 +173,7 @@ void Screen::on(const msg::WindowWish& m, loom::Mail& mail) {
   }
   if (!_painter) {
     _painter = std::make_unique<Painter>(_renderer);
+    bound_painter();
     _driver = SDL_GetRendererName(_renderer);
   }
   look_at_display();
@@ -291,9 +323,20 @@ void Screen::on(const msg::Picture& m, loom::Mail& mail) {
     _changed = true;
   pane->picture = m;
   pane->marks = read_ink(as_text(m.ink));
+  if (!_strict) return;
+  if (const std::string why = too_much(pane->marks); !why.empty()) {
+    pane->marks.clear();
+    _refused = "it said " + why + ", which is not drawn";
+  }
 }
 
-void Screen::on(const msg::Copy& m, loom::Mail&) { SDL_SetClipboardText(m.words.c_str()); }
+void Screen::on(const msg::Copy& m, loom::Mail&) {
+  if (_strict && (_touched == 0 || SDL_GetTicksNS() - _touched > 2 * SDL_NS_PER_SECOND)) {
+    _refused = "it wanted words on the clipboard, and nobody had pressed anything in its window";
+    return;
+  }
+  SDL_SetClipboardText(m.words.c_str());
+}
 
 // ---- what the player does ----
 
@@ -330,6 +373,7 @@ void Screen::translate(const SDL_Event& e) {
   Pane& with_keys = _bench_has_keys ? workbench : game;
   const auto to_pane = [&](Pane& pane, float x, float y) { return pane.view.back(Vector2(x, y) * _density); };
 
+  if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) _touched = SDL_GetTicksNS();
   switch (e.type) {
   case SDL_EVENT_QUIT: _closed = !_options.close_hides; break;
   case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -421,6 +465,7 @@ void Screen::translate(const SDL_Event& e) {
   case SDL_EVENT_RENDER_TARGETS_RESET:
   case SDL_EVENT_RENDER_DEVICE_RESET:
     _painter = std::make_unique<Painter>(_renderer); // its textures went with the device
+    bound_painter();
     _changed = true;
     break;
   default: break;
@@ -455,6 +500,10 @@ void Screen::show(const std::vector<Mark>& over, Bitmap* copy) {
   if (_bench_width > 0) _painter->paint(workbench.marks, workbench.view, workbench.room, *_assets, false);
   if (!over.empty())
     _painter->paint(over, {_density, 0, 0, _density, 0, 0}, {0, 0, _size.x, _size.y}, *_assets, false);
+  // Cut short: its letters and pictures are read by now, so the next one goes further. One that never gets through
+  // is not tried for ever.
+  if (!_painter->late()) _cut_short = 0;
+  else if (++_cut_short < 30) _changed = true;
   SDL_FlushRenderer(_renderer);
   _paint_ms = double(SDL_GetTicksNS() - from) / 1e6;
   if (copy) *copy = photograph(); // before it is handed over, after which it is gone

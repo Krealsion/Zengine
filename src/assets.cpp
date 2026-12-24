@@ -1,5 +1,6 @@
 #include <zengine/assets.hpp>
 #include <zengine/bitmap.hpp>
+#include <zengine/words.hpp>
 
 #include "files.hpp"
 
@@ -36,22 +37,46 @@ std::string detail::utf8(const std::filesystem::path& path) {
   return {s.begin(), s.end()};
 }
 
+bool detail::inside([[maybe_unused]] const std::filesystem::path& folder, [[maybe_unused]] std::string_view name) {
+#if defined(__wasm__)
+  return false; // there is no folder in there to ask about
+#else
+  // By its words first, so that no other place, and no other machine, is asked whether it is there. A colon names
+  // a drive, or a second stream of a file.
+  if (name.empty() || name.find(':') != std::string_view::npos) return false;
+  const std::filesystem::path said = path_of(name);
+  if (said.is_absolute() || said.has_root_path()) return false;
+  std::filesystem::path at = folder;
+  std::filesystem::file_type kind = std::filesystem::file_type::none;
+  for (const std::filesystem::path& part : said) {
+    if (part == ".." || part.empty()) return false;
+    std::error_code bad;
+    kind = std::filesystem::symlink_status(at /= part, bad).type();
+    // A link is not followed to see where it leads.
+    if (kind != std::filesystem::file_type::directory && kind != std::filesystem::file_type::regular) return false;
+  }
+  return kind == std::filesystem::file_type::regular;
+#endif
+}
+
 std::string detail::no_picture(const std::string& name, bool there) {
   return there ? "The picture " + name + " could not be read: it has to be a whole .png, and not an interlaced one."
                : "There is no picture called " + name + ".";
 }
 
 std::optional<std::string> Assets::read(const std::string& name) const {
-  if (name.empty()) return std::nullopt;
+  if (name.empty() || detail::whole_text(name) != name) return std::nullopt; // no file is called what is no text
   if (_handed) {
     const auto at = _handed->find(name);
     return at == _handed->end() ? std::nullopt : std::optional(at->second);
   }
+  if (_inside && !detail::inside(_folder, name)) return std::nullopt;
   return detail::file_bytes(_folder / detail::path_of(name));
 }
 
 std::shared_ptr<const Font> Assets::font(const std::string& name) {
   if (name.empty()) return Font::basic();
+  if (_inside && _fonts.size() >= 256 && !_fonts.contains(name)) return Font::basic(); // names cost it nothing, and us room
   auto [found, fresh] = _fonts.try_emplace(name);
   if (fresh) {
     // `machine:Consolas`, `machine:monospace bold`: one of the machine's own fonts (Font::on_machine).

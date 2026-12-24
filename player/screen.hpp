@@ -62,6 +62,13 @@ public:
   /// Draw both panes, and these marks over everything. With `copy`, put what was drawn there too.
   void show(const std::vector<Mark>& over, Bitmap* copy = nullptr);
 
+  /// The game is a stranger's. Its pictures are held to what a machine can draw while others go on, the window it
+  /// wishes for to what a window can be, and words of its go to the clipboard only right after the player pressed a
+  /// key or a button in it. What was not done for that reason is in `refused`.
+  void strict(bool yes);
+  /// What was not done, once each time it is asked, or nothing.
+  std::string refused() { return std::exchange(_refused, {}); }
+
   Pane game, workbench;
   /// Keys the player pressed that are for the player itself, such as F1.
   std::vector<std::pair<Key, bool>> own_keys; ///< and whether it is the keyboard repeating
@@ -86,6 +93,7 @@ private:
   void translate(const SDL_Event& e);
   Pane* pane_at(Vector2 window_point);
   void look_at_display();
+  void bound_painter();
 
   Options _options;
   Assets* _assets;
@@ -107,6 +115,10 @@ private:
   bool _bench_has_keys = false;
   std::int64_t _cursor = 0;
   std::array<SDL_Cursor*, 7> _cursors{};
+  bool _strict = false;
+  Uint64 _touched = 0; ///< when the player last pressed something in the window, by SDL's clock
+  std::string _refused;
+  int _cut_short = 0; ///< frames in a row
 };
 
 } // namespace zen

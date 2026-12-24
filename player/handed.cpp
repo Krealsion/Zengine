@@ -16,7 +16,8 @@ msg::Files files_of(const std::filesystem::path& folder, std::size_t most, std::
   std::vector<fs::path> all;
   std::error_code bad;
   for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, bad), end; !bad && it != end; it.increment(bad))
-    if (std::error_code none; it->is_regular_file(none)) all.push_back(it->path());
+    // What a link leads to is no file of the game's.
+    if (std::error_code none; it->symlink_status(none).type() == fs::file_type::regular) all.push_back(it->path());
   std::ranges::sort(all); // which are left out is no matter of chance
   std::size_t taken = 0;
   for (const fs::path& path : all) {

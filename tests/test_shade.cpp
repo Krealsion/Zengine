@@ -40,6 +40,15 @@ ZEN_TEST("a shader that cannot be read says why, by its name") {
   ZEN_CHECK(problem.find("'q'") != std::string::npos);
   ZEN_CHECK(Shader::compile("x = 1", &problem) == nullptr);
   ZEN_CHECK(Shader::compile("", &problem) == nullptr);
+  // As deep as its words go: reading it goes no deeper than there is room for.
+  for (const char* again : {"(", "-", "+", "2^", "sin("}) {
+    std::string deep = "r = ";
+    while (deep.size() < 60'000) deep += again;
+    ZEN_CHECK(Shader::compile(deep, &problem) == nullptr);
+    ZEN_CHECK(problem.find("too deep") != std::string::npos);
+  }
+  ZEN_CHECK(Shader::compile("r = " + std::string(70'000, ' '), &problem) == nullptr);
+  ZEN_CHECK(Shader::compile("r = " + std::string(60, '(') + "x" + std::string(60, ')'), &problem) != nullptr);
 }
 
 ZEN_TEST("a pattern's pixels are its colour where it is drawn and clear between") {

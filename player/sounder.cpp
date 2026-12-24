@@ -65,6 +65,7 @@ void Sounder::mix(float* out, int frames) {
 }
 
 std::shared_ptr<const Sounder::Samples> Sounder::load(const std::string& file, std::string& why) {
+  if (_files.size() >= 1024 && !_files.contains(file)) _files.clear(); // names of what is not there are kept too
   auto [found, fresh] = _files.try_emplace(file);
   if (!fresh) return found->second;
   const auto bytes = _assets->read(file);

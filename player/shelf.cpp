@@ -56,12 +56,22 @@ void Shelf::write(const std::string& name, const loom::Bytes& bytes, loom::Mail&
   // Written beside the old one and put in its place whole, so that losing power in the middle
   // loses the new save and not both.
   const std::filesystem::path file = _folder / name;
+  const std::string text = kept->to_text();
+  if (_most > 0) {
+    std::uintmax_t all = text.size() + 4096, n = 0; // a file costs room, also with little in it
+    for (std::filesystem::directory_iterator it(_folder, ignored), end; !ignored && it != end; it.increment(ignored))
+      if (std::error_code gone; it->path() != file) ++n, all += it->file_size(gone) + 4096;
+    if (all > _most || n > 1000) {
+      _refused = std::format("what it wanted kept was not: it may keep {} MB in all, in 1000 files at most", _most >> 20);
+      return;
+    }
+  }
   std::filesystem::path beside = file;
   beside += ".new";
   bool written = false;
   {
     std::ofstream out(beside, std::ios::binary);
-    out << kept->to_text();
+    out << text;
     out.flush();
     written = bool(out);
   }

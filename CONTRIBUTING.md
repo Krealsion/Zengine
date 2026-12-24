@@ -82,6 +82,9 @@ complained: look too at whether the test that matters was among those that ran.
   reason you are there. Then mend the code. A test that has never failed has not shown that it
   catches anything. What a player does is tested with a [rehearsal](docs/testing-a-game.md); a
   change to the window, the sound or the rebuilding, in `tests/test_player.cpp`.
+- **A game may be a stranger's.** What the window, the sound and the shelf do for a game they also do for one in
+  Loom's box: whatever that says, they go on, and give it nothing but its own. `tests/test_stranger.cpp` says things
+  to them that no game would, and `ZENGINE_HOSTILE=300` in a build that checks memory lets it go on for five minutes.
 - **Try it by hand** when it can be seen or felt, with `.\play pong` or an example, and change the
   game's code while it runs: a game's state has to come through.
 - **A message that is changed is a new version.** Code built with one form of a message hears
