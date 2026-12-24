@@ -171,7 +171,12 @@ int player_main(int argc, char** argv, const Built& built) {
     return code;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "%s\n", e.what());
-    if (!headless && !dynamic_cast<const Unclear*>(&e))
+#if defined(_WIN32)
+    const bool seen = true;
+#else
+    const bool seen = SDL_WasInit(SDL_INIT_VIDEO) != 0; // with no display SDL's box would end this program in the middle
+#endif
+    if (!headless && seen && !dynamic_cast<const Unclear*>(&e))
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, built.name, e.what(), nullptr);
     SDL_Quit();
     return 1;

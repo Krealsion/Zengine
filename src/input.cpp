@@ -89,6 +89,7 @@ void Input::settle() {
   _moved = _wheel = {};
   _typed.clear();
   _pasted.clear();
+  _happened.clear();
 }
 
 void Input::step(double dt, const std::vector<Event>& events) {
@@ -140,21 +141,38 @@ void Input::step(double dt, const std::vector<Event>& events) {
     }
   }
   _moved = _mouse - before;
+  _happened = events;
 }
 
-void Input::take(Key key) { _keys[slot(key)] = Button{}; }
-void Input::take(Mouse button) { _buttons[slot(button)] = Button{}; }
+namespace {
+bool of_the_keys(const Event& e) {
+  using Kind = Event::Kind;
+  return e.kind == Kind::KeyDown || e.kind == Kind::KeyAgain || e.kind == Kind::KeyUp || e.kind == Kind::Typed || e.kind == Kind::Pasted;
+}
+bool of_a_button(const Event& e) { return e.kind == Event::Kind::MouseDown || e.kind == Event::Kind::MouseUp; }
+} // namespace
+
+void Input::take(Key key) {
+  _keys[slot(key)] = Button{};
+  std::erase_if(_happened, [&](const Event& e) { return of_the_keys(e) && e.kind != Event::Kind::Typed && e.kind != Event::Kind::Pasted && Key(e.which) == key; });
+}
+void Input::take(Mouse button) {
+  _buttons[slot(button)] = Button{};
+  std::erase_if(_happened, [&](const Event& e) { return of_a_button(e) && Mouse(e.which) == button; });
+}
 
 void Input::take_mouse() {
   for (Button& b : _buttons) b = Button{};
   _over = false;
   _moved = _wheel = {};
+  std::erase_if(_happened, [](const Event& e) { return !of_the_keys(e) && e.kind != Event::Kind::Unfocused; });
 }
 
 void Input::take_keys() {
   for (Button& b : _keys) b = Button{};
   _typed.clear();
   _pasted.clear();
+  std::erase_if(_happened, of_the_keys);
 }
 
 void Input::zen_keep(Keeper& k) {

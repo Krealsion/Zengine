@@ -201,7 +201,7 @@ const MachineFont* chosen(const Machine& m, std::string_view name) {
   // A kind, and the faces of it to look for in order: the first this machine has.
   static const std::map<std::string, std::vector<std::string>> kinds{
       {"monospace", {"Cascadia Mono", "Consolas", "Courier New", "Menlo", "Monaco", "DejaVu Sans Mono", "Liberation Mono",
-                     "Noto Sans Mono"}},
+                     "Noto Sans Mono", "Ubuntu Sans Mono", "Ubuntu Mono", "Adwaita Mono", "Source Code Pro"}},
       {"serif", {"Georgia", "Times New Roman", "Cambria", "DejaVu Serif", "Liberation Serif", "Noto Serif", "Times"}},
       {"sans", {"Segoe UI", "Arial", "Helvetica Neue", "Helvetica", "DejaVu Sans", "Liberation Sans", "Noto Sans"}},
   };

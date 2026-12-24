@@ -902,6 +902,28 @@ ZEN_TEST("a value is changed while the game runs") {
   ZEN_CHECK_SAME(g.kept("at/x").as_number().value_or(0), 300.0);
 }
 
+ZEN_TEST("what happened in a frame is there in its order, but for what was used up") {
+  using Kind = Event::Kind;
+  Input input;
+  const std::vector<Event> all{{Kind::Typed, 0, {}, "ls"},    {Kind::KeyDown, std::int64_t(Key::Enter), {}, {}}, {Kind::KeyUp, std::int64_t(Key::Enter), {}, {}},
+                               {Kind::Typed, 0, {}, "cd"},    {Kind::MouseDown, 0, {3, 4}, {}},                  {Kind::KeyDown, std::int64_t(Key::Enter), {}, {}}};
+  const auto said = [&] {
+    std::string out;
+    for (const Event& e : input.happened()) out += e.kind == Kind::Typed ? e.text : e.kind == Kind::KeyDown ? "!" : e.kind == Kind::KeyUp ? "^" : "m";
+    return out;
+  };
+  input.step(1.0 / 60, all);
+  ZEN_CHECK_SAME(said(), std::string("ls!^cdm!"));
+  input.take_mouse();
+  ZEN_CHECK_SAME(said(), std::string("ls!^cd!"));
+  input.take(Key::Enter);
+  ZEN_CHECK_SAME(said(), std::string("lscd"));
+  input.take_keys();
+  ZEN_CHECK_SAME(said(), std::string());
+  input.step(1.0 / 60, all), input.settle();
+  ZEN_CHECK_SAME(said(), std::string());
+}
+
 ZEN_TEST("a key that a component used is not repeated to the game while it stays down") {
   Input input;
   const auto key = [](Event::Kind kind) { return std::vector<Event>{{kind, std::int64_t(Key::Enter)}}; };
