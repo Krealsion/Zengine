@@ -55,7 +55,9 @@ colour or a yes or no, it also takes a pointer to one, or a function that works 
 it again every frame. That is a live value.
 
 Point at members of the state. An element of a vector moves when the vector grows, so look it up in
-a function by its place each time, as the row above does with `found`.
+a function by its place each time, as the row above does with `found`. A `CheckBox` and a `TextBox`
+take a pointer alone: for one in a row, `reserve` the most the vector will hold before anything
+[points into it](keeping-state.md#point-at-what-is-kept).
 
 ### Know what there is to add
 
@@ -170,9 +172,10 @@ A component uses up what it is given: a click on a button is not also a click on
 
 ## Show a long list
 
-A `Repeat` makes a row for everything in the list. A `VirtualList` inside a `ScrollView` makes only
-the rows that can be seen, so ten thousand rows cost what a screenful does. Every row is as tall as
-you say.
+A `Repeat` makes a row for everything in the list. It is a layout of its own, so set the `spacing`
+between the rows, and the `width` they are to fill, on it. A `VirtualList` inside a `ScrollView`
+makes only the rows that can be seen, so ten thousand rows cost what a screenful does. Every row is
+as tall as you say.
 
 ```cpp
 class Library : public GameState {

@@ -120,7 +120,7 @@ end.
 | `Image(file)` | a `.png` from the assets, its name live | `tint` |
 | `Canvas(draw)` | what `draw(Graphics&, Rectangle)` draws in its box | |
 | `Space`, `Divider` | empty room; a thin line | |
-| `Repeat(how_many, build)` | a row for each, made by `build(row, i)` as the live number grows | |
+| `Repeat(how_many, build)` | a row for each, made by `build(row, i)` as the live number grows | those of a [`Layout`](#layouts), such as `spacing` |
 | `Fold(title, &open)` | a heading that shows and hides what is added to its `inside()` | |
 | `VirtualList(how_many, row_height, build)` | the same as `Repeat`, with only the rows in view | `overscan`, `on_dropped` |
 
