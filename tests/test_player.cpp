@@ -390,8 +390,16 @@ ZEN_TEST("a file in the saves folder is no trouble, whatever letters are in its 
   const Folder folder;
   const fs::path saves = folder.path / "saves";
   fs::create_directories(saves);
+#if defined(_WIN32)
   for (const wchar_t* name : {L"\u65e5\u672c.txt", L"\xd83d\xde00.save.json", L"half \xd83d.txt", L"half \xdc00.save.json"})
+#else // where a name is bytes, and they need not be a text
+  for (const char* name : {"\xe6\x97\xa5\xe6\x9c\xac.txt", "\xf0\x9f\x98\x80.save.json", "half \xed\xa0\xbd.txt", "half \xff.save.json"})
+#endif
     std::ofstream(saves / name) << "{}";
+  for (const auto& each : fs::directory_iterator(saves)) {
+    const std::string name = detail::utf8(each.path().filename());
+    ZEN_CHECK_SAME(detail::whole_text(name), name); // Loom refuses a message for one byte that is none
+  }
   Shelf shelf(saves);
   for (const msg::Save& s : shelf.all()) ZEN_CHECK(!s.slot.empty());
 }
@@ -583,7 +591,7 @@ ZEN_TEST("a game in a folder with any letters in its name runs, with its files, 
 
   // Handed out, it is a folder that is put anywhere.
   fs::copy(fs::path(PONG_SHIP).parent_path(), here / "pong", fs::copy_options::recursive);
-  const std::string pong = words(here / "pong" / "pong.exe"), saves = words(here / "saves"),
+  const std::string pong = words(here / "pong" / fs::path(PONG_SHIP).filename()), saves = words(here / "saves"),
                     second = words(here / u8"\u672c.png");
   const char* const run[] = {pong.c_str(), "--saves", saves.c_str(), "--picture", second.c_str(), nullptr};
   SDL_Process* process = SDL_CreateProcess(run, false);

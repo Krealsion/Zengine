@@ -122,24 +122,27 @@ ZEN_TEST("a name leads to a file in the game's own folder, and nowhere else") {
   ZEN_CHECK(own.font("one more.ttf") == Font::basic());
 }
 
-#if defined(_WIN32)
 ZEN_TEST("a folder that leads out of the game's is not gone into, and what is behind it is not handed over") {
   const Folder folder;
   fs::create_directories(folder.path / "private");
   folder.write("private/letter.txt", "for nobody");
   folder.write("assets/mine.txt", "for the game");
   const std::string there = (folder.path / "assets" / "out").string(), to = (folder.path / "private").string();
+#if defined(_WIN32)
   ZEN_CHECK_SAME(std::system(("cmd /c mklink /J \"" + there + "\" \"" + to + "\" >nul").c_str()), 0);
+#else
+  fs::create_directory_symlink(to, there);
+  fs::create_symlink(fs::path(to) / "letter.txt", folder.path / "assets" / "letter.txt"); // and a file that is one
+#endif
   ZEN_CHECK(fs::exists(folder.path / "assets" / "out" / "letter.txt")); // it does lead there
   Assets own(folder.path / "assets");
   own.stay_inside(true);
-  ZEN_CHECK(!own.read("out/letter.txt"));
+  ZEN_CHECK(!own.read("out/letter.txt") && !own.read("letter.txt"));
   const msg::Files files = files_of(folder.path / "assets", 1 << 20, nullptr);
   ZEN_CHECK_SAME(files.files.size(), 1u);
   ZEN_CHECK_SAME(files.files[0].name, "mine.txt");
   fs::remove(there);
 }
-#endif
 
 ZEN_TEST("a stranger's window is no larger than a window, and its picture no more than a picture") {
   Shown w;
