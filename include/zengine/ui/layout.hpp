@@ -227,7 +227,9 @@ public:
   int last_built() const { return _rows.empty() ? -1 : _rows.rbegin()->first; }
 
 protected:
-  double fit_width(double widest) override { return widest; }
+  /// All the room there is; and where there is no end to it, in a scroll that goes sideways, as wide
+  /// as the widest of the rows built now.
+  double fit_width(double widest) override;
   double fit_height(double width) override;
   void place(const Rectangle& box) override;
 

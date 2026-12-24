@@ -1309,3 +1309,22 @@ ZEN_TEST("a row that is taken out while it is built is gone from a long list too
     h.frame({});
   }
 }
+
+ZEN_TEST("a long list in a scroll that goes sideways is as wide as the widest of its rows") {
+  Screen s;
+  auto& scroll = s.root.add<ScrollView>().sideways().size(fill(), 100);
+  auto& list = scroll.add<VirtualList>(Live<int>(100), 20.0, [](Layout& row, int i) {
+    row.add<Space>().size(i == 3 ? 700 : 50, 10);
+  });
+  s.laid().laid();
+  ZEN_CHECK_SAME(list.box().width, 700.0);
+  ZEN_CHECK_SAME(scroll.furthest().x, 300.0);
+  // Where its rows are all narrow, and where there is an end to the room, it takes the room.
+  scroll.scroll_to({0, 1000});
+  for (int k = 0; k < 60; ++k) s.laid();
+  ZEN_CHECK_SAME(list.box().width, 400.0);
+  auto& around = s.root.add<Layout>();
+  around.add<VirtualList>(Live<int>(2), 20.0, [](Layout& row, int) { row.add<Space>().size(50, 10); });
+  s.laid();
+  ZEN_CHECK_SAME(around.box().width, 400.0);
+}

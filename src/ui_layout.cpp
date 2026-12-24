@@ -250,6 +250,9 @@ std::vector<Component*> Layout::flow() const {
 
 namespace {
 
+/// Room with no end to it: what a scroll that goes sideways has for what is in it.
+constexpr double endless = 1e9;
+
 double gaps(std::size_t count, double spacing) { return count > 1 ? spacing * double(count - 1) : 0; }
 
 /// What a size comes to in `room`, where `natural` is how big the component would be by itself.
@@ -697,6 +700,13 @@ void VirtualList::fit_rows() {
   }
 }
 
+double VirtualList::fit_width(double widest) {
+  if (widest < endless / 2) return widest;
+  double out = 0;
+  for (const auto& [i, row] : _rows) out = std::max(out, row->wide(widest) + row->_margin.across());
+  return out;
+}
+
 double VirtualList::fit_height(double) {
   const int count = std::max(0, _how_many.get());
   return count * _row + gaps(std::size_t(count), _spacing);
@@ -755,7 +765,7 @@ void ScrollView::place(const Rectangle& b) {
   const Rectangle in = inside();
   // What is in it is laid out in as much room as it wants, and slid to where it is scrolled to.
   double width = in.width;
-  if (_sideways) width = std::max(width, fit_width(1e9));
+  if (_sideways) width = std::max(width, fit_width(endless));
   _content = {width, fit_height(width)};
   if (_content.y > in.height && !_sideways) {
     width = std::max(0.0, width - bar_width - 4); // clear of the bar
