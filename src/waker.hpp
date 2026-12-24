@@ -18,7 +18,8 @@ public:
   void ring() noexcept;
   /// Whether it was rung since the last time this was asked.
   bool rung() noexcept { return _rung.exchange(false); }
-  /// An event of Windows', set until the player resets it. 0 where there is none.
+  /// An event of Windows', set until the player resets it; on Linux an eventfd, until the player reads it. 0 where
+  /// there is none.
   std::int64_t handle() const { return _handle; }
 
 private:

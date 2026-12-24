@@ -22,6 +22,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 using namespace zen;
@@ -164,7 +166,6 @@ public:
   ZEN_KEEP(third, many);
 };
 
-#if defined(_WIN32)
 /// A game that rests, and what a thread beside it sees and does. The thread is the test's, as the
 /// waker's own way to the game is all that is tried.
 struct Beside {
@@ -188,31 +189,65 @@ public:
   }
 };
 
-/// Something happens to the window. SDL's own events do not end the player's wait: a message does.
-void to_window(DWORD game, SDL_EventType what) {
+#if defined(_WIN32)
+using Thread = DWORD;
+Thread this_thread() { return GetCurrentThreadId(); }
+/// Ends the player's wait, which SDL's own events do not: a message does.
+void look_up(Thread game) { PostThreadMessageW(game, WM_NULL, 0, 0); }
+/// What it has used of a processor until now, in ms.
+std::int64_t spent_by(Thread game) {
+  const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, game);
+  FILETIME made, ended, kernel, user;
+  ZEN_CHECK(GetThreadTimes(thread, &made, &ended, &kernel, &user));
+  CloseHandle(thread);
+  return (std::int64_t(kernel.dwLowDateTime) + user.dwLowDateTime) / 10000;
+}
+/// Where a real window may be that no screen shows: a desktop of the test's own.
+struct Unshown {
+  HDESK desk = CreateDesktopW(std::format(L"zengine-test-{}", GetCurrentProcessId()).c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+  Unshown() { ZEN_CHECK(desk && SetThreadDesktop(desk)); }
+  ~Unshown() { CloseDesktop(desk); }
+};
+#else
+using Thread = pid_t;
+Thread this_thread() { return gettid(); }
+void look_up(Thread) {} // it looks by itself
+std::int64_t spent_by(Thread game) {
+  std::ifstream in(std::format("/proc/self/task/{}/schedstat", game));
+  std::int64_t ns = 0;
+  in >> ns;
+  ZEN_CHECK(ns > 0);
+  return ns / 1'000'000;
+}
+/// SDL's own window that is nowhere: a test has no display to count on.
+struct Unshown {
+  Unshown() { SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); }
+  ~Unshown() { SDL_ResetHint(SDL_HINT_VIDEO_DRIVER); }
+};
+#endif
+
+/// Something happens to the window.
+void to_window(Thread game, SDL_EventType what) {
   SDL_Event e{};
   e.type = what;
   SDL_PushEvent(&e);
-  PostThreadMessageW(game, WM_NULL, 0, 0);
+  look_up(game);
 }
-/// Runs a game in a real window, on a desktop of the test's own that no screen shows, with `other`
-/// beside it, and closes the window when that is done.
-void run_beside(const std::function<void(DWORD game)>& other) {
-  std::atomic<DWORD> game = 0;
+/// Runs a game in a window that no screen shows, with `other` beside it, and closes the window when that is done.
+void run_beside(const std::function<void(Thread game)>& other) {
+  std::atomic<Thread> game = 0;
   std::thread thread([&] {
-    const HDESK desk = CreateDesktopW(std::format(L"zengine-test-{}", GetCurrentProcessId()).c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
-    ZEN_CHECK(desk && SetThreadDesktop(desk));
+    const Unshown place;
     ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
     {
       Folder folder;
       Player::Options o = built_in<Waits>(folder);
       o.headless = false, o.silent = true;
       Player player(std::move(o));
-      game = GetCurrentThreadId();
+      game = this_thread();
       ZEN_CHECK_SAME(player.run(), 0);
     }
     SDL_Quit();
-    CloseDesktop(desk);
   });
   while (game == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   other(game);
@@ -236,7 +271,6 @@ void wake_with_something() {
   const std::lock_guard lock(beside->m);
   beside->waker.wake();
 }
-#endif
 
 struct Wisher : loom::WeaveBase<Wisher, msg::Held, loom::Accept<msg::Note>, loom::Emit<msg::WindowWish, msg::Picture>> {
   void on(const msg::Note&, loom::Mail&) {}
@@ -634,11 +668,10 @@ ZEN_TEST("what the mouse and keyboard do reaches the pane it was done in, in tha
   SDL_Quit();
 }
 
-#if defined(_WIN32)
 ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a moment, and rests again") {
   Beside b;
   beside = &b;
-  run_beside([&](DWORD) {
+  run_beside([&](Thread) {
     ZEN_CHECK(at_rest());
     const int before = b.updates;
     wake_with_something();
@@ -654,28 +687,20 @@ ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a m
 ZEN_TEST("a game whose window is put away is not updated by a wake, takes it up when shown, and does not spin") {
   Beside b;
   beside = &b;
-  run_beside([&](DWORD game) {
+  run_beside([&](Thread game) {
     ZEN_CHECK(at_rest());
     to_window(game, SDL_EVENT_WINDOW_MINIMIZED);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     const int before = b.updates;
-    const auto spent = [&] {
-      const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, game);
-      FILETIME made, ended, kernel, user;
-      ZEN_CHECK(GetThreadTimes(thread, &made, &ended, &kernel, &user));
-      CloseHandle(thread);
-      return (std::int64_t(kernel.dwLowDateTime) + user.dwLowDateTime) / 10000;
-    };
-    const auto from = spent();
+    const auto from = spent_by(game);
     wake_with_something();
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
     ZEN_CHECK_SAME(b.updates.load(), before);
-    ZEN_CHECK(spent() - from < 200);
+    ZEN_CHECK(spent_by(game) - from < 200);
     to_window(game, SDL_EVENT_WINDOW_SHOWN);
     ZEN_CHECK(within(300, [&] { return b.taken == 1; }));
   });
 }
-#endif
 
 ZEN_TEST("sounds are mixed on their sides, take each other's channel, and end") {
   SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
