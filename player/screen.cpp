@@ -330,6 +330,11 @@ void Screen::on(const msg::Picture& m, loom::Mail& mail) {
   }
 }
 
+void Screen::forget_pictures() {
+  if (_painter) _painter->forget_pictures();
+  _changed = true;
+}
+
 void Screen::on(const msg::Copy& m, loom::Mail&) {
   if (_strict && (_touched == 0 || SDL_GetTicksNS() - _touched > 2 * SDL_NS_PER_SECOND)) {
     _refused = "it wanted words on the clipboard, and nobody had pressed anything in its window";

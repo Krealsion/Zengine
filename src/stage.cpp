@@ -645,11 +645,15 @@ void StageCore::revive(std::string_view bytes) {
   const Kept* states = from ? from->find("states") : nullptr;
   if (!states || !states->list() || states->list()->empty()) return; // it had not begun
   Keeper k = Keeper::loading(*from);
-  k("assets", _asset_folder);
   k("width", _size.x);
   k("height", _size.y);
-  _assets = Assets(detail::path_of(_asset_folder));
-  if (_handed) _assets.hand(_handed);
+  if (!_begun) {
+    // New code, made a moment ago and not yet told where the files are: until its Begin comes, they are where they
+    // were. One that has heard its Begin goes on elsewhere, and what it kept may be from another folder.
+    k("assets", _asset_folder);
+    _assets = Assets(detail::path_of(_asset_folder));
+    if (_handed) _assets.hand(_handed);
+  }
   _begun = true;
   become("Taking the game into its new code", *from);
 }

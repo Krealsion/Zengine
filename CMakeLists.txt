@@ -69,7 +69,7 @@ endif()
 
 add_library(zengine-player STATIC
   player/handed.cpp player/main.cpp player/painter.cpp player/player.cpp player/screen.cpp player/shelf.cpp
-  player/sounder.cpp player/workbench.cpp player/workshop.cpp)
+  player/sounder.cpp player/watch.cpp player/workbench.cpp player/workshop.cpp)
 target_include_directories(zengine-player PUBLIC player)
 target_link_libraries(zengine-player
   PUBLIC zengine SDL3::SDL3 loom::kernel loom::host-policy PRIVATE zengine-warnings)

@@ -5,6 +5,7 @@
 #include <main.hpp>
 #include <player.hpp>
 #include <shelf.hpp>
+#include <watch.hpp>
 #include <zengine/bitmap.hpp>
 #include <zengine/rehearsal.hpp>
 
@@ -188,6 +189,12 @@ public:
   }
 };
 
+/// One that rests with a picture on it.
+class Shows : public Waits {
+public:
+  Shows() { root.add<Image>("one.png"); }
+};
+
 /// Something happens to the window. SDL's own events do not end the player's wait: a message does.
 void to_window(DWORD game, SDL_EventType what) {
   SDL_Event e{};
@@ -196,8 +203,11 @@ void to_window(DWORD game, SDL_EventType what) {
   PostThreadMessageW(game, WM_NULL, 0, 0);
 }
 /// Runs a game in a real window, on a desktop of the test's own that no screen shows, with `other`
-/// beside it, and closes the window when that is done.
-void run_beside(const std::function<void(DWORD game)>& other) {
+/// beside it, and closes the window when that is done. `how` may change its options; `after` is given
+/// the player once it has run.
+template <class First = Waits>
+void run_beside(const std::function<void(DWORD game)>& other, const std::function<void(Player::Options&)>& how = {},
+                const std::function<void(const Player&)>& after = {}) {
   std::atomic<DWORD> game = 0;
   std::thread thread([&] {
     const HDESK desk = CreateDesktopW(std::format(L"zengine-test-{}", GetCurrentProcessId()).c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
@@ -205,11 +215,13 @@ void run_beside(const std::function<void(DWORD game)>& other) {
     ZEN_CHECK(SDL_Init(SDL_INIT_VIDEO));
     {
       Folder folder;
-      Player::Options o = built_in<Waits>(folder);
+      Player::Options o = built_in<First>(folder);
       o.headless = false, o.silent = true;
+      if (how) how(o);
       Player player(std::move(o));
       game = GetCurrentThreadId();
       ZEN_CHECK_SAME(player.run(), 0);
+      if (after) after(player);
     }
     SDL_Quit();
     CloseDesktop(desk);
@@ -675,7 +687,65 @@ ZEN_TEST("a game whose window is put away is not updated by a wake, takes it up 
     ZEN_CHECK(within(300, [&] { return b.taken == 1; }));
   });
 }
+
+ZEN_TEST("a picture that is saved again is seen at once in a game that rests") {
+  Beside b;
+  beside = &b;
+  const Folder folder;
+  const std::string good = write_png(Bitmap(37, 21)), half = good.substr(0, 40); // as big as the good one, and not whole
+  const auto save = [&](const std::string& what) { std::ofstream(folder.path / "one.png", std::ios::binary) << what; };
+  save(good);
+  run_beside<Shows>(
+      [&](DWORD) {
+        ZEN_CHECK(at_rest());
+        // What is drawn cannot be asked for. That what is saved now cannot be drawn is said by who draws it.
+        save(half);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        ZEN_CHECK(at_rest());
+      },
+      [&](Player::Options& o) {
+        o.assets = folder.path;
+        o.recipe = Recipe{};
+        o.recipe->assets = folder.path;
+      },
+      [](const Player& player) { ZEN_CHECK_SAME(times_said(player, {"one.png could not be read"}), 1); });
+}
 #endif
+
+ZEN_TEST("a folder that is watched says once that a file in it came, was written or went, and rests otherwise") {
+  const Folder folder;
+  const fs::path assets = folder.path / "assets", deep = assets / "ships" / "one.png";
+  const auto soon = [](const std::function<bool()>& what) {
+    for (int i = 0; i < 400; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+      if (what()) return true;
+    return false;
+  };
+  Watch watch(assets); // which is not there yet
+  const auto seen = [&] { return watch.changed(); };
+  const auto said_once = [&](const char* after) {
+    ZEN_CHECK_SAME(std::string(soon(seen) ? "seen" : "missed") + after, std::string("seen") + after);
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    ZEN_CHECK(!seen());
+  };
+  std::this_thread::sleep_for(std::chrono::milliseconds(700));
+  ZEN_CHECK(!seen());
+  fs::create_directories(deep.parent_path());
+  std::ofstream(deep) << "one";
+  said_once(": it came");
+  std::ofstream(deep) << "two"; // as long as before
+  said_once(": it was written");
+  fs::rename(deep, assets / "two.png");
+  said_once(": it has another name");
+  fs::remove(assets / "two.png");
+  said_once(": it went");
+
+  // One that is written to without end does not keep the others from being seen.
+  std::ofstream(assets / "three.png") << "three";
+  ZEN_CHECK(soon([&] {
+    std::ofstream(assets / "log.txt", std::ios::app) << "and on";
+    return seen();
+  }));
+}
 
 ZEN_TEST("sounds are mixed on their sides, take each other's channel, and end") {
   SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
@@ -784,4 +854,27 @@ ZEN_TEST("a game that can read no file is given those it brings, and lays itself
   game.hears(msg::Begin{}); // told again what it does not carry with it: it still has them
   game.step();
   ZEN_CHECK_SAME(wide(), 37.0);
+}
+
+ZEN_TEST("a game that goes on elsewhere looks in the folder it is told of, not in the one it was kept with") {
+  const Folder folder;
+  const auto in = [&](const char* name, int wide) {
+    fs::create_directories(folder.path / name / "ships");
+    std::ofstream(folder.path / name / "ships" / "one.png", std::ios::binary) << write_png(Bitmap(wide, 21));
+    return msg::Begin{.assets = detail::utf8(folder.path / name)};
+  };
+  const auto wide = [](const Rehearsal<Bringing>& game) {
+    for (const Mark& m : game.marks())
+      if (m.text == "ships/one.png") return m.box.width;
+    return -1.0;
+  };
+  Rehearsal<Bringing> before, after;
+  before.hears(in("before", 37));
+  ZEN_CHECK_SAME(wide(before), 37.0);
+  // As a host does that loads a game again: it is told how things are, and then given what it kept.
+  after.hears(in("after", 60));
+  const auto held = before.bus().snapshot_bytes(before.bus().role_holder(role::game));
+  ZEN_CHECK(after.bus().swap_state(after.bus().role_holder(role::game), held).revived);
+  after.step();
+  ZEN_CHECK_SAME(wide(after), 60.0);
 }

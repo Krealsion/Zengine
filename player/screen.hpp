@@ -85,6 +85,9 @@ public:
   /// Whether the game has asked for its window. Until then there is nothing to paint with.
   bool wished() const { return _wished; }
   Painter& painter() { return *_painter; }
+  /// The files of its pictures changed: they are read again, and the window is drawn anew though the game may say the
+  /// same picture as before.
+  void forget_pictures();
   const std::string& driver() const { return _driver; }
 
 private:
