@@ -134,6 +134,8 @@ private:
   std::vector<Line> wrapped(const std::vector<Component*>& row, Vector2 room) const;
   double between_lines() const { return _line_spacing >= 0 ? _line_spacing : _spacing; }
   void put(Component& c, Rectangle box);
+  /// The number by which what child `i` keeps is found again.
+  virtual int number_of(std::size_t i) const { return int(i); }
   /// Every way out of a layout is through here, but for its own end.
   virtual std::unique_ptr<Component> release(Component& child);
 
@@ -234,6 +236,8 @@ protected:
   void place(const Rectangle& box) override;
 
 private:
+  /// Its row's place in the list, whichever rows are built.
+  int number_of(std::size_t i) const override;
   /// The rows that can be seen now, as far as the last layout knows, and the overscan.
   std::pair<int, int> wanted(int count) const;
   void fit_rows() override;

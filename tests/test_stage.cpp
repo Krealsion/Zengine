@@ -1153,3 +1153,107 @@ ZEN_TEST("a rehearsal repeats a key, and goes as on another display or a machine
   ZEN_CHECK_SAME(c.pressed, 1);
   ZEN_CHECK_NEAR(c.held, 3.0 / 60, 1e-9);
 }
+
+namespace {
+/// A hundred names, a box to write in for each, in a list that builds those in view.
+class Names : public GameState {
+public:
+  using GameState::load_game, GameState::save_game;
+  std::vector<std::string> names = std::vector<std::string>(100);
+  ZEN_KEEP(names);
+  Names() {
+    root.add<Text>("Who comes?");
+    list = &root.add<ScrollView>().size(fill(), fill());
+    list->add<VirtualList>([this] { return int(names.size()); }, 40.0, [this](Layout& row, int i) {
+      row.add<TextBox>(&names[std::size_t(i)]).name("name");
+    });
+  }
+  Component* find(const char* what) { return root.find(what); }
+  ScrollView* list = nullptr;
+};
+
+bool newer = false; ///< the code as it stands has one more box, above the others, and one fewer below
+
+class Letter : public GameState {
+public:
+  std::string to, words, sign, subject;
+  ZEN_KEEP(to, words, sign, subject);
+  Letter() {
+    if (newer) root.add<TextBox>(&subject);
+    root.add<TextBox>(&to);
+    root.add<TextBox>(&words).name("words");
+    if (!newer) root.add<TextBox>(&sign).name("sign");
+  }
+  Component* find(const char* what) { return root.find(what); }
+};
+} // namespace
+
+ZEN_TEST("whoever types in a row of a long list goes on in it after new code, a step back and a load") {
+  for (const int first : {0, 1, 7, 30, 85}) { // the first row in view
+    for (const int how : {0, 1, 2}) {
+      Rehearsal<Names> g;
+      g.state<Names>()->list->scroll_to({0, first * 40.0});
+      g.step(60);
+      const int row = first + 6;
+      g.click(Vector2{100, 23.0 + 6 * 40 + 20});
+      g.type("ab");
+      ZEN_CHECK_SAME(g.state<Names>()->names[std::size_t(row)], std::string("ab"));
+      g.press(Key::Left);
+      if (how == 0) g.reload();
+      if (how == 1) g.recall(g.snapshot());
+      if (how == 2) g.state<Names>()->save_game(), g.state<Names>()->load_game(), g.step();
+      g.step(2);
+      g.type("c"); // where the caret was, too
+      ZEN_CHECK_SAME(g.state<Names>()->names[std::size_t(row)], std::string("acb"));
+      ZEN_CHECK_SAME(g.state<Names>()->list->scrolled().y, first * 40.0);
+    }
+  }
+}
+
+ZEN_TEST("a box with a name keeps the keyboard when new code puts another above it, and nobody has that of one that is gone") {
+  newer = false;
+  {
+    Rehearsal<Letter> g;
+    g.click(g.state<Letter>()->find("words")->box().center());
+    g.type("Dear");
+    newer = true;
+    g.reload();
+    g.step();
+    g.type(" Ada");
+    ZEN_CHECK_SAME(g.state<Letter>()->words, std::string("Dear Ada"));
+  }
+  newer = false;
+  {
+    Rehearsal<Letter> g;
+    g.click(g.state<Letter>()->find("sign")->box().center());
+    g.type("Bo");
+    newer = true;
+    g.reload();
+    g.step();
+    g.type("b");
+    const Letter& now = *g.state<Letter>();
+    ZEN_CHECK_SAME(now.to + now.words + now.subject, std::string());
+    ZEN_CHECK_SAME(now.sign, std::string("Bo"));
+  }
+  newer = false;
+}
+
+ZEN_TEST("what a Zengine from before kept of the keyboard and the scrolls is read as it was then") {
+  Rehearsal<Play, Hears<Answer>, Says<Question>> g;
+  g.click(g.state<Play>()->find("name")->box().center());
+  g.move_mouse(g.state<Play>()->find("list")->box().center());
+  g.turn_wheel(-3);
+  // As it was written then: no way to who has the keyboard, and every part by its number.
+  Kept all = *Kept::from_bytes(g.snapshot());
+  Kept::Map& ui = *all.at("states/0/ui")->map();
+  ZEN_CHECK_SAME(ui.back().first, std::string("at"));
+  ui.pop_back();
+  Kept::Map& parts = *all.at("states/0/ui/parts")->map();
+  ZEN_CHECK_SAME(parts.size(), 2u);
+  for (auto& [path, own] : parts) path = path == "root.#name" ? "root.5" : path == "root.#list" ? "root.9" : "?";
+  g.recall(all.to_bytes());
+  g.step();
+  g.type("x");
+  ZEN_CHECK(g.state<Play>()->name.size() == 4);
+  ZEN_CHECK_SAME(dynamic_cast<ScrollView*>(g.state<Play>()->find("list"))->scrolled().y, 180.0);
+}

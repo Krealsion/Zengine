@@ -598,7 +598,13 @@ void StageCore::take_back(const Kept& from, bool input_too) {
       s._interface.lay_out(_size, 0);
       if (const Kept* ui = each.find("ui")) {
         Keeper parts = Keeper::loading(*ui);
-        s._interface.keep(parts);
+        if (!s._interface.keep(parts)) {
+          // The rows of a long list are built where it is scrolled to: one layout moves it there, and
+          // the next has them.
+          s._interface.lay_out(_size, 0), s._interface.lay_out(_size, 0);
+          Keeper again = Keeper::loading(*ui);
+          s._interface.keep(again);
+        }
       }
       s._interface.lay_out(_size, 0);
     }
