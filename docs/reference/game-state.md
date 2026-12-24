@@ -103,7 +103,7 @@ what each may be, under `WindowWays`.
 |---|---|---|
 | `from`, `to` | 440, 0 | the pitch at the start and at the end, in hertz; a `to` of 0 stays at `from` |
 | `seconds` | 0.1 | how long |
-| `wave` | `Square` | or `Sine`, `Triangle`, `Saw`, `Noise` |
+| `wave` | `Tone::Wave::Square` | or `Sine`, `Triangle`, `Saw`, `Noise` of `Tone::Wave` |
 | `volume` | 1 | how loud |
 
 Sound stops while the game is paused or its window is hidden. A sound that is told a number that is
