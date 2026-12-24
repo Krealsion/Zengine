@@ -37,6 +37,9 @@ public:
     std::size_t steps = 0;     ///< of one shader
   };
   void hold_to(Bounds bounds) { _bounds = bounds; }
+  /// What is painted while this is so is the program's own, over what it holds to bounds: it is drawn whatever that
+  /// has cost until then, and costs it nothing.
+  void unbounded(bool yes) { _unbounded = yes; }
   /// Whether the last frame was cut short.
   bool late() const { return _late; }
   /// Pixels of the pictures and patterns it holds now.
@@ -131,7 +134,7 @@ private:
   std::size_t _drawn = 0;
   Bounds _bounds;
   Uint64 _began = 0;                                ///< this frame, by SDL's clock
-  bool _late = false;
+  bool _late = false, _unbounded = false;
   Rectangle _seen;                                  ///< where the mark that is drawn can be seen
   double _spent = 0, _may_spend = 0;                ///< pixels of this frame
   std::int64_t _picture_pixels = 0, _made_pixels = 0; ///< held now
