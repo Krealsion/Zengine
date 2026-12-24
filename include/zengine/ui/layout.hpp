@@ -174,7 +174,11 @@ protected:
   void keep(Keeper& k) override { k("scrolled", _target), k("shown_at", _offset); }
 
 private:
+  friend class Interface;
   Rectangle bar(bool across) const;
+  /// As reveal; and where that part of the window will be once this has come to rest, as far as it
+  /// is seen then.
+  Rectangle bring(const Rectangle& box);
 
   Vector2 _offset, _target, _content;
   bool _sideways;

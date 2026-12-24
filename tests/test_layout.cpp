@@ -1115,3 +1115,40 @@ ZEN_TEST("a long list has its rows in order, so Tab goes from each to the one be
     ZEN_CHECK_SAME(s.ui.focused()->words(), std::to_string(++before));
   }
 }
+
+ZEN_TEST("Tab brings what it reaches into view, also in a scroll within a scroll, and mid-glide") {
+  Screen s;
+  auto& outer = s.root.add<ScrollView>().size(fill(), fill());
+  outer.add<Space>().height(500);
+  auto& inner = outer.add<ScrollView>().size(fill(), 120);
+  for (int i = 0; i < 20; ++i) inner.add<Button>("in {}", i).height(40);
+  outer.add<Space>().height(500);
+  outer.add<Button>("last").height(40);
+  s.laid().laid();
+  Hands h{s};
+  const auto rest = [&] { for (int k = 0; k < 60; ++k) s.laid(); };
+  const auto seen = [&](const Rectangle& in) {
+    const Rectangle b = s.ui.focused()->box();
+    return b.top() >= in.top() && b.bottom() <= in.bottom();
+  };
+  const Rectangle window{0, 0, 400, 300};
+  for (int i = 0; i < 20; ++i) {
+    h.keys({Key::Tab});
+    rest();
+    ZEN_CHECK(seen(window) && seen(inner.box()));
+  }
+  h.keys({Key::Tab});
+  rest();
+  ZEN_CHECK_SAME(s.ui.focused()->words(), std::string("last"));
+  ZEN_CHECK(seen(window));
+  h.keys({Key::LeftShift, Key::Tab}); // back up to the last in the inner one
+  rest();
+  ZEN_CHECK(seen(window) && seen(inner.box()));
+
+  // What is in view now and is about to be scrolled away is brought back.
+  inner.scroll_to({});
+  h.keys({Key::LeftShift, Key::Tab});
+  rest();
+  ZEN_CHECK_SAME(s.ui.focused()->words(), std::string("in 18"));
+  ZEN_CHECK(seen(window) && seen(inner.box()));
+}

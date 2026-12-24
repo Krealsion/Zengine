@@ -44,8 +44,10 @@ void Interface::focus(Component* c, bool by_keys) {
   _focused = c;
   _by_keys = by_keys;
   if (!c || !by_keys) return;
+  // From the inside out: each shows where the one within it will have brought the part.
+  Rectangle there = c->box().grown(8);
   for (Layout* l = c->parent(); l; l = l->parent()) {
-    if (auto* scroll = dynamic_cast<ScrollView*>(l)) scroll->reveal(c->box().grown(8));
+    if (auto* scroll = dynamic_cast<ScrollView*>(l)) there = scroll->bring(there);
   }
 }
 

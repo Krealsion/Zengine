@@ -820,12 +820,20 @@ void ScrollView::draw_over(Graphics& g) {
   }
 }
 
-void ScrollView::reveal(const Rectangle& b) {
-  const Rectangle in = inside();
-  if (b.top() < in.top()) _target.y = _offset.y + b.top() - in.top();
-  if (b.bottom() > in.bottom()) _target.y = _offset.y + b.bottom() - in.bottom();
-  if (_sideways && b.left() < in.left()) _target.x = _offset.x + b.left() - in.left();
-  if (_sideways && b.right() > in.right()) _target.x = _offset.x + b.right() - in.right();
+void ScrollView::reveal(const Rectangle& b) { bring(b); }
+
+Rectangle ScrollView::bring(const Rectangle& b) {
+  // How far to go for what lies from `start` before one edge to `end` past the other: none when it
+  // is within both, or over both.
+  const auto by = [](double start, double end) {
+    return start < 0 && end < 0 ? std::max(start, end) : start > 0 && end > 0 ? std::min(start, end) : 0.0;
+  };
+  const Rectangle in = inside(), there = b.moved(_offset - _target); // at the end of its glide
+  if (_sideways) _target.x += by(there.left() - in.left(), there.right() - in.right());
+  _target.y += by(there.top() - in.top(), there.bottom() - in.bottom());
+  const Vector2 most = furthest();
+  const Vector2 rest{std::clamp(_target.x, 0.0, most.x), std::clamp(_target.y, 0.0, most.y)};
+  return b.moved(_offset - rest).common(in);
 }
 
 } // namespace zen
