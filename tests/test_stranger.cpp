@@ -216,6 +216,24 @@ ZEN_TEST("what a stranger wants drawn takes no longer than a frame may, and is g
   ZEN_CHECK(!w.screen->painter().complaints().empty());
 }
 
+ZEN_TEST("what the program draws over a stranger's picture is there, however much the stranger wants drawn") {
+  Shown w;
+  Graphics own({400, 300}, nullptr), g({400, 300}, nullptr);
+  own.fill_rectangle({0, 0, 60, 20}, colors::green), own.draw_text("BOXED", {70, 2}, 12, colors::white);
+  const std::vector<Mark> over = read_ink(own.take_ink());
+  for (int i = 0; i < 2000; ++i) g.fill_rectangle({0, 0, 400, 300}, colors::red);
+  w.draw(g);
+  Bitmap shown;
+  w.screen->show(over, &shown);
+  ZEN_CHECK(w.screen->painter().late()); // and that it was cut short is still known
+  const Color green = colors::green;
+  ZEN_CHECK_SAME(color_at(shown, 20, 10), std::format("{} {} {}", green.red, green.green, green.blue));
+  int letters = 0;
+  for (int x = 70; x < 110; ++x)
+    for (int y = 2; y < 16; ++y) letters += color_at(shown, x, y) == "255 255 255";
+  ZEN_CHECK(letters > 5);
+}
+
 ZEN_TEST("words of a stranger's reach the clipboard only after a key or a click in its window") {
   Shown w;
   SDL_SetClipboardText("the person's own");

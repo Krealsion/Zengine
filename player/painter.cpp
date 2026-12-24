@@ -79,11 +79,13 @@ void Painter::empty_atlas() {
 }
 
 bool Painter::out_of_time() {
+  if (_unbounded) return false;
   if (_bounds.ms > 0 && !_late) _late = double(SDL_GetTicksNS() - _began) / 1e6 > _bounds.ms;
   return _late;
 }
 
 void Painter::spend(const Rectangle& where) {
+  if (_unbounded) return;
   const Rectangle seen = where.common(_seen);
   if (_may_spend > 0 && !seen.empty() && (_spent += seen.width * seen.height) > _may_spend) _late = true;
 }
