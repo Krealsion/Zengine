@@ -46,7 +46,8 @@ Key key_named(std::string_view name);
 
 enum class Mouse : std::int64_t { Left = 0, Middle, Right, Back, Forward };
 
-/// One thing the player did, as it crosses from the window to the game.
+/// One thing the player did, or that came from outside beside it, as it crosses from the window to
+/// the game.
 struct Event {
   enum class Kind : std::int64_t {
     KeyDown,   ///< which = the Key
@@ -60,6 +61,8 @@ struct Event {
     Typed,     ///< text
     Pasted,    ///< text
     Unfocused, ///< another window took the keyboard, so every key and button counts as let go
+    Clock,     ///< the clock on the wall (wall_clock.hpp), which is nothing the player did: which = the
+               ///< minute, counted from 1970 in UTC, where.x = how many the player's time is ahead of it
   };
   Kind kind = Kind::KeyDown;
   std::int64_t which = 0;

@@ -25,6 +25,7 @@
 #include <zengine/timer.hpp>
 #include <zengine/ui/interface.hpp>
 #include <zengine/waker.hpp>
+#include <zengine/wall_clock.hpp>
 #include <zengine/words.hpp>
 
 #include <concepts>
@@ -135,6 +136,8 @@ protected:
   Input& input;
   /// Luck that rewinds with the game.
   Random& random;
+  /// The day and the time where the player is, to the minute.
+  const WallClock& wall_clock;
 
   // ---- other states ----
   // These happen when the update they are called in is over, so it is safe to go on after them.
@@ -166,7 +169,8 @@ protected:
   /// Set it and the state below also goes on being updated, without the player's input.
   bool runs_below = false;
   /// Set it when nothing here moves by itself. Half a second after the player last did something,
-  /// the game then stops updating and drawing until the player does something more.
+  /// the game then stops updating and drawing until the player does something more. It takes one
+  /// update when `wall_clock` says another minute.
   bool rests = false;
 
   // ---- sound ----
@@ -215,6 +219,15 @@ public:
       what(*static_cast<const T*>(message));
     });
   }
+  /// Answer whoever sent the message that is being heard, once, with Loom's word that this is the
+  /// answer to it. Call it in what `hear` was given, while that runs, and name the shape among the
+  /// game's Says<...>; anywhere else there is nobody to answer, so nothing is sent and the console
+  /// says so.
+  template <class T>
+  void answer(T message) {
+    if (!may_say(*loom::schema_of<T>()) || !may_answer(*loom::schema_of<T>())) return;
+    send([message = std::move(message)](loom::Mail& m) { m.answer(message); });
+  }
 
 protected:
   // ---- threads of its own ----
@@ -234,6 +247,7 @@ private:
   GameState* under() const;
   void send(std::function<void(loom::Mail&)> what);
   bool may_say(const loom::Schema& shape);
+  bool may_answer(const loom::Schema& shape);
   void note(std::string words);
   /// As note, in the way of what went wrong.
   void complain(std::string words);

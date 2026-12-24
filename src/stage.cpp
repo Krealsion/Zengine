@@ -61,7 +61,7 @@ GameState::GameState()
             : stage_now().top()        ? stage_now().top()->theme
                                        : Theme{}),
       _interface(&theme, &stage_now()._assets), root(_interface.root()), input(stage_now()._input),
-      random(stage_now()._random), _stage(stage_now()), _theme_given(theme) {}
+      random(stage_now()._random), wall_clock(stage_now()._wall_clock), _stage(stage_now()), _theme_given(theme) {}
 
 GameState::~GameState() = default;
 
@@ -76,6 +76,13 @@ bool GameState::may_say(const loom::Schema& shape) {
   if (_stage._refused.insert(named).second)
     complain("The game told a " + named.first + ", which is not among its Says<...>, so it was not "
              "sent. Name it in ZEN_GAME.");
+  return false;
+}
+
+bool GameState::may_answer(const loom::Schema& shape) {
+  if (_stage._hearing) return true;
+  complain("The game answered with a " + shape.name() + " while it was hearing no message, so there was "
+           "nobody to send it to. Call answer in what `hear` was given.");
   return false;
 }
 
@@ -334,12 +341,15 @@ void StageCore::lay_out(double dt) {
 }
 
 void StageCore::step(const msg::Step& m) {
-  if (!_begun) return;
-  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   std::vector<Event> events;
   events.reserve(m.events.size());
-  for (const msg::InputEvent& e : m.events)
-    events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  for (const msg::InputEvent& e : m.events) {
+    // It is no news of the player's, so a game at rest goes on resting.
+    if (Event::Kind(e.kind) == Event::Kind::Clock) _wall_clock.say(e.which, e.x);
+    else events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  }
+  if (!_begun) return;
+  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   const double moved_on = m.times > 0 ? m.dt : 0;
   _raw.step(moved_on, events);
   _input.step(moved_on, events);
@@ -382,7 +392,7 @@ void StageCore::draw(std::int64_t step) {
   if (_stack.empty() && _trouble.empty()) return;
   Graphics g(_size, &_assets);
   msg::Picture picture;
-  picture.step = step;
+  picture.step = _drawn = step;
   if (_trouble.empty()) {
     const std::string in = "Drawing " + top()->_kind->name;
     guarded(in.c_str(), [&] {
@@ -434,6 +444,7 @@ void StageCore::draw(std::int64_t step) {
       m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
     });
   }
+  _rested = picture.rests;
   _words.push_back([picture = std::move(picture)](loom::Mail& m) {
     m.send_to_role(role::screen, picture);
   });
@@ -513,6 +524,7 @@ Kept StageCore::kept() const {
   k("random", const_cast<Random&>(_random));
   k("raw", const_cast<Input&>(_raw));
   k("input", const_cast<Input&>(_input));
+  k("clock", const_cast<WallClock&>(_wall_clock));
   return out;
 }
 
@@ -526,15 +538,16 @@ void StageCore::take_back(const Kept& from, bool input_too) {
     std::vector<std::unique_ptr<GameState>> stack;
     Random random;
     Input raw, input;
+    WallClock wall_clock;
     bool done = false;
     ~Before() {
       if (!done) {
         std::swap(stage._stack, stack);
-        stage._random = random, stage._raw = raw, stage._input = input;
+        stage._random = random, stage._raw = raw, stage._input = input, stage._wall_clock = wall_clock;
       }
       while (!stack.empty()) stack.pop_back();
     }
-  } before{*this, std::exchange(_stack, {}), _random, _raw, _input};
+  } before{*this, std::exchange(_stack, {}), _random, _raw, _input, _wall_clock};
   _moves.clear();
   _trouble.clear();
   Keeper k = Keeper::loading(from);
@@ -542,6 +555,7 @@ void StageCore::take_back(const Kept& from, bool input_too) {
   if (input_too) {
     k("raw", _raw);
     k("input", _input);
+    k("clock", _wall_clock); // until the next step says what it is by then
   }
   const Kept* states = from.find("states");
   if (states && states->list()) {
@@ -687,6 +701,10 @@ void StageCore::closing() {
 
 void StageCore::hear(const std::type_info& type, const void* message) {
   if (!_trouble.empty()) return;
+  struct Hearing {
+    bool& now;
+    ~Hearing() { now = false; }
+  } until_heard{_hearing = true};
   guarded("Hearing a message", [&] {
     // Every state that listens, from the top, as they stood when it came.
     std::vector<GameState*> all;
@@ -699,6 +717,8 @@ void StageCore::hear(const std::type_info& type, const void* message) {
     settle_moves();
     _still = 0;
   });
+  // Nobody takes a step on a picture that rests. One more, that does not, and it is updated again.
+  if (_rested) draw(_drawn);
 }
 
 void StageCore::speak(loom::Mail& mail) {

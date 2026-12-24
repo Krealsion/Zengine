@@ -11,16 +11,19 @@
 //
 // The game runs in its real stage, on a real Loom bus, with stand-ins where the window, the sound
 // and the shelf would be. Keys and clicks go in the way the player's do. It begins with a seed of
-// 1, no saves, nothing remembered and no assets folder, in a window of the size its first state
-// asks for. Nothing closes it: exit() makes over() true, and leave() is called only for a state
-// that another takes the place of or that is popped.
+// 1, no saves, nothing remembered and no assets folder, on the first of January 2026, in a window of
+// the size its first state asks for. Nothing closes it: exit() makes over() true, and leave() is
+// called only for a state that another takes the place of or that is popped.
 
 #include <zengine/stage.hpp>
 
+#include <chrono>
 #include <functional>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zen {
@@ -67,6 +70,10 @@ public:
   void run(double seconds);
   /// Let it run this many updates, sixty to a second.
   void step(int updates = 1);
+  /// What the clock on the wall says from now on, and how far that is ahead of UTC. It stands: a
+  /// test that lets midnight go by says both times. Until told, it is noon on the first of January
+  /// 2026, a Thursday, in UTC.
+  void set_clock(std::chrono::local_time<std::chrono::minutes> here, std::chrono::minutes ahead = {});
 
   // ---- the player ----
   // Each of these takes an update or more, so the game has seen it when the call returns.
@@ -103,6 +110,8 @@ public:
   int window_ways_said() const { return _audience->ways_heard; }
   /// What the game said when it broke, or nothing.
   const std::string& trouble() const { return _core->trouble(); }
+  /// Nothing moves until the player does something: the top state `rests`, and has settled.
+  bool at_rest() const { return _audience->picture.rests; }
   /// The game ended itself: exit() was called, or no state is left.
   bool over() const { return _audience->quit; }
   /// How many states are on the stack.
@@ -137,12 +146,17 @@ protected:
 
 private:
   void listen();
+  /// Add what the clock says, when it is another than the game was last told.
+  void tell_clock(std::vector<msg::InputEvent>& events);
   loom::WeaveId _audience_id, _game;
   Audience* _audience = nullptr;
   StageCore* _core = nullptr;
   std::vector<Mark> _marks;
   std::vector<std::string> _notes;
   std::int64_t _number = 0;
+  using Clock = std::pair<std::int64_t, std::int64_t>; ///< the minute in UTC, and how far ahead here is
+  Clock _clock;
+  std::optional<Clock> _clock_told;
   int _seen = 0;
   double _width = 960, _height = 600;
   Vector2 _mouse;

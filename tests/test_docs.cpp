@@ -63,6 +63,7 @@ using namespace keeping;
 
 namespace reference {
 using namespace zen;
+#include "examples/state_0.inc"
 #include "examples/components_0.inc"
 #include "examples/kept_0.inc"
 } // namespace reference
@@ -216,6 +217,15 @@ ZEN_TEST("the guide's component and drawing are drawn, the reference's switch tu
   game.click(t.where("switch").center());
   ZEN_CHECK(t.on);
   ZEN_CHECK_SAME(game.trouble(), "");
+}
+
+ZEN_TEST("the reference counts the days to go, and says the time") {
+  using namespace std::chrono;
+  Rehearsal<reference::Advent> game;
+  ZEN_CHECK(game.sees("Thursday 12:00") && !game.sees("to go"));
+  game.set_clock(local_days(2026y / December / 4) + 7h + 5min, 60min);
+  game.step();
+  ZEN_CHECK(game.sees("Friday 07:05") && game.sees("20 days to go"));
 }
 
 ZEN_TEST("the reference reads a value out of a save") {

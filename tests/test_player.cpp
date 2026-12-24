@@ -170,7 +170,7 @@ public:
 /// A game that rests, and what a thread beside it sees and does. The thread is the test's, as the
 /// waker's own way to the game is all that is tried.
 struct Beside {
-  std::atomic<int> updates = 0, taken = 0;
+  std::atomic<int> updates = 0, taken = 0, minute = 0;
   std::atomic<bool> there = false; ///< what the thread has for the game
   std::mutex m;
   Waker waker; ///< under the lock
@@ -186,6 +186,7 @@ public:
   }
   void update(double) override {
     ++beside->updates;
+    beside->minute = int(wall_clock.utc().time_since_epoch().count());
     if (beside->there.exchange(false)) ++beside->taken;
   }
 };
@@ -463,6 +464,85 @@ ZEN_TEST("a run that was written down ends the same when it is done again") {
   ZEN_CHECK(first == again);
 }
 
+/// Writes down each time the clock says.
+class Diary : public GameState {
+public:
+  std::vector<std::string> pages;
+  ZEN_KEEP(pages);
+  void start() override { write(); }
+  void update(double) override {
+    if (pages.back() != words()) write();
+  }
+
+private:
+  std::string words() const { return std::format("{:%F %H:%M} {}", wall_clock.here(), wall_clock.ahead()); }
+  void write() { pages.push_back(words()); }
+};
+std::string pages_of(const Player& player) {
+  const Kept now = const_cast<Player&>(player).now();
+  const Kept* pages = now.at("states/0/kept/pages");
+  std::string all;
+  if (pages && pages->list())
+    for (const Kept& p : *pages->list()) all += *p.as_text() + ", ";
+  return all;
+}
+
+ZEN_TEST("a run that is done again sees the times it saw, whatever the clock says by then") {
+  const Folder folder;
+  Player::Options o = built_in<Diary>(folder);
+  o.clock = read_clock("2026-12-31 23:58-07:00");
+  o.record = folder.path / "run", o.after = 130;
+  std::string first;
+  {
+    Player player(std::move(o));
+    player.run();
+    first = pages_of(player);
+  }
+  ZEN_CHECK_SAME(first, std::string("2026-12-31 23:58 -420min, 2026-12-31 23:59 -420min, 2027-01-01 00:00 -420min, "));
+  o = built_in<Diary>(folder);
+  o.replay = folder.path / "run"; // and the machine's own clock
+  Player player(std::move(o));
+  player.run();
+  ZEN_CHECK_SAME(pages_of(player), first);
+}
+
+ZEN_TEST("a game is told the machine's time, in its zone, and only when it is another") {
+  using namespace std::chrono;
+  const ClockSays says = machine_clock();
+  const auto now = floor<minutes>(system_clock::now());
+  ZEN_CHECK(std::abs(says.minute - now.time_since_epoch().count()) <= 1);
+  ZEN_CHECK_SAME(says.ahead, std::int64_t(duration_cast<minutes>(current_zone()->get_info(now).offset).count()));
+
+  std::vector<msg::InputEvent> events;
+  ClockTeller teller(ClockSet{{100, 60}, 0});
+  teller.tell(events), teller.tell(events), teller.tell(events, 59.9);
+  ZEN_CHECK_SAME(events.size(), std::size_t(1));
+  ZEN_CHECK_NEAR(teller.seconds_left(59.5), 0.5, 0.001);
+  teller.tell(events, 60); // a minute on
+  ZEN_CHECK_SAME(events.size(), std::size_t(2));
+  ZEN_CHECK_SAME(events.back().which, std::int64_t(101));
+  ZEN_CHECK_SAME(events.back().x, 60.0);
+  teller.again(); // the game was made anew
+  teller.tell(events, 60);
+  ZEN_CHECK_SAME(events.size(), std::size_t(3));
+}
+
+ZEN_TEST("a time is read as a clock on the wall says it, and what is none is refused") {
+  const auto says = [](const char* words) {
+    const auto c = read_clock(words);
+    return c ? std::format("{} {}{}", c->says.minute, c->says.ahead, c->seconds > 0 ? std::format(" and {} s", c->seconds) : "") : std::string("no");
+  };
+  ZEN_CHECK_SAME(says("1970-01-01 00:00"), std::string("0 0"));
+  ZEN_CHECK_SAME(says("1970-01-02T01:30Z"), std::string("1530 0"));
+  ZEN_CHECK_SAME(says("1970-01-01 01:00+01:00"), std::string("0 60"));
+  ZEN_CHECK_SAME(says("1970-01-01 00:00-03:30"), std::string("210 -210"));
+  ZEN_CHECK_SAME(says("2024-02-29 00:00"), std::string("28486080 0"));
+  ZEN_CHECK_SAME(says("1970-01-01 01:00:58+01:00"), std::string("0 60 and 58 s"));
+  for (const char* none : {"", "noon", "2023-02-29 00:00", "2026-13-01 00:00", "2026-12-31", "2026-12-31 24:00", "2026-12-31 23:60", "2026-12-31 23:59:60",
+                           "2026-12-31 23:59 tomorrow", "2026-12-31 23:59+1", "2026-12-31 23:59+01:00x"})
+    ZEN_CHECK_SAME(says(none), std::string("no"));
+}
+
 ZEN_TEST("a run says where it ends, the same when it is done again, wherever its files are") {
   const auto end_of = [](Player::Options o) {
     Player player(std::move(o));
@@ -704,6 +784,19 @@ ZEN_TEST("a game at rest takes an update when a thread wakes it, goes on for a m
     ZEN_CHECK(within(300, [&] { return b.taken == 2; })); // and not the first time alone
   });
   b.waker.wake(); // the game is gone: nothing, and no harm
+}
+
+ZEN_TEST("a game at rest takes one update when the minute is another, and rests on") {
+  Beside b;
+  beside = &b;
+  run_beside([](Thread) {
+    ZEN_CHECK(at_rest());
+    const int before = beside->updates;
+    ZEN_CHECK(within(5000, [&] { return beside->updates > before; })); // the clock was set four seconds before it
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    ZEN_CHECK_SAME(beside->updates.load(), before + 1);
+    ZEN_CHECK_SAME(beside->minute.load(), 1);
+  }, [](Player::Options& o) { o.clock = read_clock("1970-01-01 00:00:56"); });
 }
 
 ZEN_TEST("a game whose window is put away is not updated by a wake, takes it up when shown, and does not spin") {

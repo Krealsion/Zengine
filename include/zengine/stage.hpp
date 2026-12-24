@@ -96,6 +96,7 @@ private:
   std::vector<Words> _words;
   Input _raw, _input;
   Random _random;
+  WallClock _wall_clock;
   Assets _assets;
   std::shared_ptr<const std::map<std::string, std::string>> _handed; ///< the files, when it was given them
   std::string _asset_folder;
@@ -111,8 +112,11 @@ private:
   std::shared_ptr<detail::Bell> _bell; ///< null until a waker is asked for
   bool _being_made = true;
   double _still = 0; ///< seconds since the player last did something, or the game was woken
+  std::int64_t _drawn = 0; ///< the step of the last picture
+  bool _rested = false;    ///< it said that nothing changes until the player does something
   int _since_remembered = 0;
   bool _begun = false, _over = false, _boxes = false;
+  bool _hearing = false; ///< a message of another weave's, which can be answered
 };
 
 namespace detail {

@@ -27,7 +27,7 @@ roles and shapes.
 | Shape | What it says |
 |---|---|
 | `Begin` | the assets folder, the seed, the saves, what is remembered; the first starts the game, and later ones tell it again |
-| `Step` | move on by `times` updates of `dt`, with what the player did since the last, and draw |
+| `Step` | move on by `times` updates of `dt`, with what the player did since the last, and draw. Among what the player did is what [the clock on the wall](game-state.md#the-clock-on-the-wall) says, each time the minute is another; a step of no updates before `Begin` says only that |
 | `Recall` | be as you were when this was kept |
 | `Change` | change one kept value, by its path from the top: `states/0/kept/ball/x` |
 | `ShowBoxes` | draw the edges of every component, or stop |
