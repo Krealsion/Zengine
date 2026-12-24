@@ -115,8 +115,10 @@ static Window window() { return {.title = "My game", .width = 960, .height = 540
 ```
 
 The game then always sees 960 by 540 pixels, and is drawn larger or smaller to fit the real window,
-so you can place things by those numbers. A game that should show more in a larger window sets
-`.scaled = false`: `width()` and `height()` are then the real window's, and change with it.
+so you can place things by those numbers. The window begins as much larger as the person's screen is
+set to show everything, and no larger than the screen. A game that should show more in a larger
+window sets `.scaled = false`: `width()` and `height()` are then the real window's, and change with
+it.
 
 ### Keep the window on top, or call it with a hotkey
 

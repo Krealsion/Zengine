@@ -294,6 +294,20 @@ struct AnySave : loom::WeaveBase<AnySave, msg::Held, loom::Accept<msg::Note>, lo
 
 } // namespace
 
+ZEN_TEST("a window is as large as its screen's letters want it, and never larger than the screen") {
+  const Vector2 game{1230, 680}, full{1920, 1032};
+  ZEN_CHECK(window_size(game, true, 1, full) == game);
+  const Vector2 larger = window_size(game, true, 1.25, full);
+  ZEN_CHECK_NEAR(larger.x, 1230 * 1.25, 1e-9);
+  const Vector2 held = window_size(game, true, 1.5, full); // 1845 by 1020 would hide its lower edge
+  ZEN_CHECK_NEAR(held.y, 972, 1e-9);
+  ZEN_CHECK_NEAR(held.x / held.y, game.x / game.y, 1e-9);
+  ZEN_CHECK(window_size(game, false, 1.5, full) == game); // its letters would not grow with it
+  const Vector2 laptop = window_size(game, true, 1, {1366, 720});
+  ZEN_CHECK(laptop.y <= 660 && laptop.x <= 1346 && laptop.y > 659);
+  ZEN_CHECK(window_size(game, true, 0, full) == game); // a screen that does not say
+}
+
 ZEN_TEST("new code is taken in while the game runs, and the game goes on from where it was") {
   const Folder folder;
   const fs::path code = folder.path / "live-code.dll";

@@ -118,6 +118,12 @@ void Screen::bound_painter() {
   if (_painter) _painter->hold_to(_strict ? Painter::Bounds{100, 200, 64 << 20, 512} : Painter::Bounds{});
 }
 
+Vector2 window_size(Vector2 asked, bool scaled, double screen_scale, Vector2 room) {
+  // One that is not scaled draws its letters no larger in a larger window.
+  const Vector2 wanted = scaled ? asked * std::clamp(screen_scale, 1.0, 4.0) : asked;
+  return wanted * std::min({1.0, (room.x - 20) / wanted.x, (room.y - 60) / wanted.y});
+}
+
 void Screen::on(const msg::WindowWish& asked, loom::Mail& mail) {
   if (mail.sender() != game.from) return; // the window is the game's, and the workbench a guest in it
   msg::WindowWish m = asked;
@@ -151,11 +157,12 @@ void Screen::on(const msg::WindowWish& asked, loom::Mail& mail) {
     }
     if (!_renderer) throw sdl_error("There is nothing to draw on");
   } else if (first) {
-    // A window larger than the display is brought down to fit, keeping its shape.
     SDL_Rect room{0, 0, 1920, 1080};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &room);
-    const double shrink = std::min({1.0, (room.w - 20) / size.x, (room.h - 60) / size.y});
-    _window = SDL_CreateWindow(m.title.c_str(), int(size.x * shrink), int(size.y * shrink),
+    // A size that was given on the command line is meant as it is.
+    const double scale = _options.width > 0 ? 1 : double(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
+    const Vector2 made = window_size(size, m.scaled, scale, Vector2(room.w, room.h));
+    _window = SDL_CreateWindow(m.title.c_str(), int(made.x), int(made.y),
                                SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
                                    (m.resizable ? SDL_WINDOW_RESIZABLE : SDL_WindowFlags{0}));
     if (!_window) throw sdl_error("The window could not be opened");

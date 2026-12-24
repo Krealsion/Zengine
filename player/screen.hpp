@@ -28,6 +28,12 @@ struct Pane {
   std::vector<msg::InputEvent> events; ///< what the player did there since the last step
 };
 
+/// How large a window is made at first, in the screen's own pixels, for a game that asks for `asked`.
+/// On a screen that is set to 150%, a scaled game is made that much larger: it would be the smallest
+/// thing there otherwise, and its letters with it. What does not fit into `room`, with a title bar
+/// and a little to spare, is brought down to it, keeping its shape.
+Vector2 window_size(Vector2 asked, bool scaled, double screen_scale, Vector2 room);
+
 class Screen : public loom::WeaveBase<Screen, msg::Held,
                                       loom::Accept<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy>> {
 public:
