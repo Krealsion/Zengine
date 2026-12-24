@@ -165,3 +165,14 @@ ZEN_TEST("numbers as a person says them") {
   ZEN_CHECK_SAME(as_clock(3675), std::string("1:01:15"));
   ZEN_CHECK_SAME(type_name<Foe>().ends_with("Foe"), true);
 }
+
+ZEN_TEST("a large number in short is what it is, and never one hundredth less") {
+  for (std::int64_t k = 100; k < 100000; ++k) {
+    const std::string said = std::format("{}.{:02} million", k / 100, k % 100);
+    if (in_short(double(k * 10000)) != said) return ZEN_CHECK_SAME(in_short(double(k * 10000)), said);
+    ZEN_CHECK(in_short(double(k * 10000 + 9999)) == said); // and not the next before it is there
+  }
+  ZEN_CHECK_SAME(in_short(-1.15e9), std::string("-1.15 billion"));
+  ZEN_CHECK_SAME(in_short(999999999999999.0), std::string("999.99 trillion"));
+  ZEN_CHECK_SAME(in_short(1e15), std::string("1.00 quadrillion"));
+}
