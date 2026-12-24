@@ -114,8 +114,8 @@ Loom is built from its source along with Zengine, and there are two ways to it.
 
 ## Good to know
 
-- Zengine is built and run on Windows with Visual C++. Its code asks little of Windows in
-  particular, and nobody has tried it elsewhere.
+- Zengine is built and run on Windows with Visual C++. On Linux it is built with GCC 15, on Ubuntu 26.04, and its
+  tests pass there: [how](CONTRIBUTING.md#on-linux). `play` and the hotkey are Windows' alone.
 - Input is the keyboard and the mouse.
 - Sounds are `.wav`, pictures are `.png` and fonts are `.ttf`.
 - When a game throws an exception it stops and says what was thrown, and goes on once the code is

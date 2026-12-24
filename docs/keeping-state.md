@@ -111,8 +111,8 @@ Give a name to have more than one: `save_game("before the dragon")`. Any words m
 none at all, nothing is saved, and the console says so. `saves()` lists them and `delete_save` takes
 one away.
 
-On Windows the saves are files in `%APPDATA%\Zengine\<the game's name>`, as text you can open and
-read. `--saves <folder>` keeps them somewhere else, and a run without a window keeps none unless it
+The saves are files, as text you can open and read: on Windows in `%APPDATA%\Zengine\<the game's name>`, on Linux in
+`~/.local/share/Zengine/<the game's name>`. `--saves <folder>` keeps them somewhere else, and a run without a window keeps none unless it
 is given that folder.
 
 ## Remember across games
