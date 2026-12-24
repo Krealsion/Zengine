@@ -85,7 +85,7 @@ Three members of a state decide what happens to the one below it, and how busy t
 - `see_through = true` draws the state below behind this one.
 - `runs_below = true` goes on updating the state below, which sees none of the player's input.
 - `rests = true` says that nothing here moves by itself, so the game stops updating and drawing
-  until the player does something.
+  until the player does something, but for one update a minute, which a clock on the screen needs.
 
 A pause screen is see-through and rests.
 

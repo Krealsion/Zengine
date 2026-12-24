@@ -1,5 +1,9 @@
 #include <zengine/rehearsal.hpp>
 
+#include <algorithm>
+#include <format>
+#include <limits>
+
 using namespace zen;
 
 namespace {
@@ -211,6 +215,23 @@ public:
 };
 
 } // namespace
+
+/// Says the day and the time, and knows since when it runs.
+class Almanac : public GameState {
+public:
+  std::string since, made;
+  int updates = 0;
+  ZEN_KEEP(since, updates);
+  static std::string words(const WallClock& c) { return std::format("{:%F %H:%M} {}", c.here(), c.ahead()); }
+  Almanac() {
+    rests = true;
+    made = wall_clock.known() ? words(wall_clock) : "nobody said";
+    root.add<Text>([this] { return words(wall_clock); });
+  }
+  void start() override { since = words(wall_clock); }
+  void update(double) override { ++updates; }
+  using GameState::wall_clock;
+};
 
 ZEN_TEST("a game starts, draws, and answers a click") {
   Game g;
@@ -642,6 +663,90 @@ ZEN_TEST("words are typed, chosen, cut and pasted") {
   ZEN_CHECK(p.at == Vector2(100, 100));
 }
 
+ZEN_TEST("a game is told what the clock on the wall says, before it starts and whenever that is another") {
+  using namespace std::chrono;
+  using namespace std::chrono_literals;
+  Rehearsal<Almanac> game;
+  const Almanac& state = *game.state<Almanac>();
+  ZEN_CHECK_SAME(state.since, std::string("2026-01-01 12:00 0min"));
+  ZEN_CHECK_SAME(state.made, state.since); // its constructor knew as well
+  ZEN_CHECK(weekday(floor<days>(state.wall_clock.here())) == Thursday);
+
+  game.set_clock(local_days(2026y / December / 31) + 23h + 59min, 60min);
+  game.step();
+  ZEN_CHECK(game.sees("2026-12-31 23:59 60min"));
+  ZEN_CHECK(state.wall_clock.utc() == sys_days(2026y / December / 31) + 22h + 59min);
+  game.set_clock(local_days(2027y / January / 1), 60min);
+  game.step();
+  ZEN_CHECK(game.sees("2027-01-01 00:00 60min"));
+  // Summer time begins: an hour is left out, and one minute has gone by.
+  game.set_clock(local_days(2027y / March / 28) + 1h + 59min, 60min);
+  game.step();
+  const auto before = state.wall_clock.utc();
+  game.set_clock(local_days(2027y / March / 28) + 3h, 120min);
+  game.step();
+  ZEN_CHECK(game.sees("2027-03-28 03:00 120min"));
+  ZEN_CHECK(state.wall_clock.utc() - before == 1min);
+  game.set_clock(local_days(2026y / May / 5)); // somebody set it back
+  game.step();
+  ZEN_CHECK(game.sees("2026-05-05 00:00 0min"));
+  ZEN_CHECK_SAME(state.since, std::string("2026-01-01 12:00 0min"));
+}
+
+ZEN_TEST("the clock lets a game rest, and one that rests has the time when it goes on") {
+  using namespace std::chrono;
+  Rehearsal<Almanac> game;
+  game.run(1); // half a second after the last thing the player did
+  ZEN_CHECK(game.at_rest());
+  game.set_clock(local_days(year(2026) / February / 2));
+  game.step();
+  ZEN_CHECK(game.at_rest());
+  ZEN_CHECK(game.sees("2026-02-02 00:00"));
+  game.press(Key::A);
+  ZEN_CHECK(!game.at_rest());
+}
+
+ZEN_TEST("new code knows the time as it is made, and a game taken back has it when it goes on") {
+  using namespace std::chrono;
+  Rehearsal<Almanac> game;
+  const std::string then = game.snapshot();
+  game.set_clock(local_days(year(2026) / July / 4) + hours(8), hours(-7));
+  game.step();
+  game.reload();
+  ZEN_CHECK_SAME(game.state<Almanac>()->made, std::string("2026-07-04 08:00 -420min"));
+  ZEN_CHECK_SAME(game.state<Almanac>()->since, std::string("2026-01-01 12:00 0min"));
+  game.recall(then);
+  ZEN_CHECK_SAME(Almanac::words(game.state<Almanac>()->wall_clock), std::string("2026-01-01 12:00 0min"));
+  game.step();
+  ZEN_CHECK(game.sees("2026-07-04 08:00 -420min"));
+}
+
+ZEN_TEST("a time that cannot be is no news, and none at all is said to be none") {
+  Rehearsal<Almanac> game;
+  const std::string now = Almanac::words(game.state<Almanac>()->wall_clock);
+  const auto say = [&](std::int64_t minute, double ahead) {
+    msg::Step s;
+    s.times = 0;
+    s.events.push_back({std::int64_t(Event::Kind::Clock), minute, ahead, 0, ""});
+    game.hears(s);
+    ZEN_CHECK_SAME(Almanac::words(game.state<Almanac>()->wall_clock), now);
+  };
+  say(std::numeric_limits<std::int64_t>::max(), 0);
+  say(std::numeric_limits<std::int64_t>::min(), 0);
+  say(0, std::numeric_limits<double>::quiet_NaN());
+  say(0, 1e300);
+  ZEN_CHECK_SAME(game.trouble(), std::string());
+
+  // Under a player from before games were told: it begins, and can tell that it was not.
+  loom::Switchboard bus;
+  Stage<Almanac>* stage = nullptr;
+  const loom::WeaveId id = mount_stage<Stage<Almanac>>(bus, role::game, &stage);
+  bus.send(id, loom::Message(loom::to_value(msg::Begin{}), id));
+  bus.drain_until_idle();
+  const auto* state = dynamic_cast<Almanac*>(stage->core().top());
+  ZEN_CHECK(state && !state->wall_clock.known() && state->made == "nobody said");
+}
+
 ZEN_TEST("a window's ways are said only once asked, again as they change, and hide is done once") {
   Game g;
   Play& p = *g.state<Play>();
@@ -692,6 +797,102 @@ ZEN_TEST("a game speaks with other weaves") {
   ZEN_CHECK_SAME(g.state<Play>()->heard, 12);
   g.press(Key::Q);
   ZEN_CHECK(!g.notes().empty() && g.notes().back() == "asked 4");
+}
+
+/// Doubles what it is asked, and knows no answer to 13. Its second state hears too.
+class Doubles : public GameState {
+public:
+  Doubles() {
+    hear<Question>([this](const Question& q) {
+      if (q.n != 13) answer(Answer{q.n * 2});
+    });
+  }
+  void update(double) override {
+    if (input.pressed(Key::A)) answer(Answer{1});
+  }
+};
+struct Asker : loom::WeaveBase<Asker, msg::Held, loom::Accept<Answer, msg::Note>, loom::Emit<Question, msg::Step>> {
+  std::vector<std::int64_t> answers;
+  std::vector<std::string> notes;
+  void on(const Answer& a, loom::Mail& mail) {
+    if (mail.answers_ask()) answers.push_back(a.n);
+  }
+  void on(const msg::Note& n, loom::Mail&) { notes.push_back(n.words); }
+};
+
+ZEN_TEST("a game answers whoever asked it, and nobody when nobody did") {
+  loom::Switchboard bus;
+  const auto mount = [&](const char* role, Asker*& raw) {
+    auto weave = std::make_unique<Asker>();
+    raw = weave.get();
+    return bus.register_weave(std::move(weave), loom::emit_default_grant(*raw), std::string(role));
+  };
+  Asker *one = nullptr, *other = nullptr;
+  const loom::WeaveId first = mount(role::conductor, one), second = mount("test.other", other);
+  const loom::WeaveId game = mount_stage<Stage<Doubles, Hears<Question>, Says<Answer>>>(bus, role::game);
+  const auto say = [&](const auto& m, loom::WeaveId from) {
+    bus.send(game, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{}, first);
+  say(Question{21}, second), say(Question{4}, first), say(Question{13}, second), say(Question{5}, second);
+  ZEN_CHECK(other->answers == std::vector<std::int64_t>({42, 10}));
+  ZEN_CHECK(one->answers == std::vector<std::int64_t>({8}));
+
+  msg::Step step;
+  step.events.push_back({std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::A), 0, 0, ""});
+  say(step, first); // the player pressed a key, and asked nothing
+  ZEN_CHECK_SAME(one->answers.size(), std::size_t(1));
+  ZEN_CHECK(std::any_of(one->notes.begin(), one->notes.end(), [](const std::string& n) { return n.find("nobody to send it to") != std::string::npos; }));
+}
+
+/// Rests, and shows the last answer it heard.
+class Listens : public GameState {
+public:
+  int heard = 0, updates = 0;
+  Listens() {
+    rests = true;
+    root.add<Text>("Heard {}", &heard);
+    hear<Answer>([this](const Answer& a) { heard = int(a.n); });
+  }
+  void update(double) override { ++updates; }
+};
+
+ZEN_TEST("a game at rest that hears a message says so to the player, who updates it again") {
+  loom::Switchboard bus;
+  auto audience = std::make_unique<detail::Audience>();
+  detail::Audience& player = *audience;
+  const loom::WeaveId id = bus.register_weave(std::move(audience), loom::emit_default_grant(player),
+                                              std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+  Stage<Listens, Hears<Answer>, Says<Question>>* stage = nullptr;
+  const loom::WeaveId game = mount_stage<Stage<Listens, Hears<Answer>, Says<Question>>>(bus, role::game, &stage);
+  const auto say = [&](const auto& m) {
+    bus.send(game, loom::Message(loom::to_value(m), id));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{});
+  // As a player does it: no step while the picture says that nothing will change.
+  const auto play = [&](int steps) {
+    int taken = 0;
+    for (int i = 0; i < steps && !player.picture.rests; ++i, ++taken) say(msg::Step{.number = i, .dt = 1.0 / 60, .width = 400, .height = 300});
+    return taken;
+  };
+  (void)play(600);
+  ZEN_CHECK(player.picture.rests);
+  const auto shows = [&](const char* words) {
+    for (const Mark& m : read_ink(as_text(player.picture.ink)))
+      if (m.text == words) return true;
+    return false;
+  };
+  ZEN_CHECK(shows("Heard 0"));
+  say(Answer{7});
+  ZEN_CHECK(!player.picture.rests);
+  const int taken = play(600);
+  ZEN_CHECK(taken >= 30 && taken < 60); // for the moment in which a list comes to rest, and then it rests again
+  ZEN_CHECK(player.picture.rests && shows("Heard 7"));
+  const int pictures = player.pictures;
+  (void)play(1), say(Question{1}); // one that it does not hear changes nothing
+  ZEN_CHECK_SAME(player.pictures, pictures);
 }
 
 ZEN_TEST("a value is changed while the game runs") {

@@ -503,8 +503,11 @@ void Screen::show(const std::vector<Mark>& over, Bitmap* copy) {
   _painter->new_frame();
   _painter->paint(game.marks, game.view, game.room, *_assets, _wish.pixelated);
   if (_bench_width > 0) _painter->paint(workbench.marks, workbench.view, workbench.room, *_assets, false);
-  if (!over.empty())
+  if (!over.empty()) {
+    _painter->unbounded(true); // or a stranger could hide it, by a picture that is cut short
     _painter->paint(over, {_density, 0, 0, _density, 0, 0}, {0, 0, _size.x, _size.y}, *_assets, false);
+    _painter->unbounded(false);
+  }
   // Cut short: its letters and pictures are read by now, so the next one goes further. One that never gets through
   // is not tried for ever.
   if (!_painter->late()) _cut_short = 0;
