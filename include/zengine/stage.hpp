@@ -78,7 +78,7 @@ private:
   void draw_trouble(Graphics& g) const;
   void take_back(const Kept& from, bool input_too);
   /// Be the game that was kept, or show why it cannot be made and go on keeping it.
-  void become(const char* doing, const Kept& from);
+  void become(const char* doing, Kept from);
   void apply_load();
   void note_remembered();
   /// What is remembered, with what the states on the stack have now.

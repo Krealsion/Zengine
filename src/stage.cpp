@@ -610,24 +610,24 @@ void StageCore::take_back(const Kept& from, bool input_too) {
   before.done = true;
 }
 
-void StageCore::become(const char* doing, const Kept& from) {
+void StageCore::become(const char* doing, Kept from) {
   // Until all of it is made, the game is what it was told to be and not what there is of it: code
   // that throws in a constructor is mended, and takes the same game over.
-  _unmade = from;
+  _unmade = std::move(from);
   // Also of states that are not on the stack, which the states kept say nothing of.
-  if (const Kept* memory = from.find("memory"); memory && memory->is_map()) _memory = *memory;
+  if (const Kept* memory = _unmade->find("memory"); memory && memory->is_map()) _memory = *memory;
   guarded(doing, [&] {
-    take_back(from, true);
+    take_back(*_unmade, true);
     _unmade.reset();
   });
 }
 
 void StageCore::recall(std::string_view kept) {
-  const auto from = Kept::from_bytes(kept);
+  auto from = Kept::from_bytes(kept);
   if (!from || !_begun) return;
   _over = false;
   _still = 0;
-  become("Going back", *from);
+  become("Going back", std::move(*from));
 }
 
 void StageCore::change(const std::string& path, std::string_view kept) {
@@ -681,7 +681,7 @@ loom::Bytes StageCore::held() const {
 }
 
 void StageCore::revive(std::string_view bytes) {
-  const auto from = Kept::from_bytes(bytes);
+  auto from = Kept::from_bytes(bytes);
   const Kept* states = from ? from->find("states") : nullptr;
   if (!states || !states->list() || states->list()->empty()) return; // it had not begun
   Keeper k = Keeper::loading(*from);
@@ -695,7 +695,7 @@ void StageCore::revive(std::string_view bytes) {
     if (_handed) _assets.hand(_handed);
   }
   _begun = true;
-  become("Taking the game into its new code", *from);
+  become("Taking the game into its new code", std::move(*from));
 }
 
 void StageCore::assets_changed() {
