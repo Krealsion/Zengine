@@ -865,3 +865,37 @@ ZEN_TEST("a number dragged in the workbench is the one it was, also when the lis
   ZEN_CHECK(told.changed.size() >= 3);
   for (const std::string& path : told.changed) ZEN_CHECK_SAME(path, std::string("states/0/kept/speed"));
 }
+
+ZEN_TEST("a step back goes past a picture that took two updates") {
+  struct Slows : GameState {
+    int count = 0;
+    ZEN_KEEP(count);
+    void update(double dt) override {
+      ++count;
+      if (count == 10) std::this_thread::sleep_for(std::chrono::milliseconds(int(2500 * dt))); // two updates and a half
+      if (count != 20) return;
+      for (int i = 0; i < 15; ++i) { // each of these is a step back
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.scancode = SDL_SCANCODE_F3;
+        SDL_PushEvent(&e);
+      }
+    }
+  };
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); // a window that is there, and that nobody sees
+  const Folder folder;
+  int count = 0;
+  {
+    Player::Options o = built_in<Slows>(folder);
+    o.recipe = Recipe{};
+    o.headless = false;
+    o.silent = o.workbench = true;
+    o.after = 1.5;
+    Player player(std::move(o));
+    player.run();
+    count = int(player.now().at("states/0/kept/count")->as_whole().value_or(0));
+  }
+  SDL_Quit();
+  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+  ZEN_CHECK_NEAR(double(count), 5, 4); // fifteen back from the twentieth, or a few more
+}

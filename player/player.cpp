@@ -432,7 +432,13 @@ void Player::drive(const msg::Drive& d) {
   if (d.what == "pause") _paused = true;
   if (d.what == "play") _paused = false;
   if (d.what == "goto") go_to(d.to);
-  if (d.what == "back") go_to(_step - 1);
+  if (d.what == "back") {
+    // To the moment before this one. Where a picture took several updates, that is more than one
+    // step away, and one step back would be this same moment again.
+    const auto now = std::lower_bound(_moments.begin(), _moments.end(), _step,
+                                      [](const Moment& m, std::int64_t s) { return m.step < s; });
+    go_to(now == _moments.begin() ? _step : std::prev(now)->step);
+  }
   if (d.what == "step") {
     _paused = true;
     if (!_moments.empty() && _moments.back().step > _step) go_to(_step + 1);
