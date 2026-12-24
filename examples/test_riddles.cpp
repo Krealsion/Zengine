@@ -36,6 +36,9 @@ ZEN_TEST("a right word is counted, and the next riddle is asked for") {
 
   game.press(Key::Tab); // to the text box, the first that can have the keyboard
   game.type("no");
+  const Kept kept = *Kept::from_bytes(game.snapshot());
+  const Kept* at = kept.at("states/0/ui/at"); // by its name, for new code with another box above
+  ZEN_CHECK(at && at->as_text() && at->as_text()->ends_with(".#guess"));
   game.press(Key::Enter);
   ZEN_CHECK(game.sees("Solved: 0"));
   game.press(Key::Backspace);

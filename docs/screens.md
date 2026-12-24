@@ -40,7 +40,7 @@ public:
         .enabled_when([this] { return gold >= 20; })
         .on_click([this] { gold -= 20, ++swords; });
     side.add<Text>("{} swords", &swords).shown_when([this] { return swords > 0; });
-    side.add<TextBox>(&name).at_most(12);
+    side.add<TextBox>(&name).name("name").at_most(12);
     side.add<Repeat>([this] { return int(found.size()); }, [this](Layout& row, int i) {
       row.add<Text>([this, i] { return found[std::size_t(i)]; });
     });
@@ -153,11 +153,13 @@ Settings such as `background`, `border`, `rounded`, `shadow` and `faded` dress a
 ## Let the keyboard work it
 
 Tab goes from one component to the next, the arrow keys then move among them, and Enter or Space
-clicks. You write nothing for it. Two settings add to it.
+clicks. You write nothing for it. Three settings add to it.
 
 - `menu()` on a layout gives its first button the keyboard from the start, so the arrows work at
   once.
 - `key(Key::Escape)` on a button makes that key do what a click does.
+- `name("words")` on a text box lets whoever types in it go on there when your new code has another
+  box above it. Without a name the keyboard goes by the box's number, and the words into another.
 
 A component uses up what it is given: a click on a button is not also a click on the game behind it
 ([input](input.md#let-the-screen-have-its-share)).

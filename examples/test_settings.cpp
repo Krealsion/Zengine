@@ -38,3 +38,16 @@ ZEN_TEST("nobody is done without a name") {
   game.click("Done");
   ZEN_CHECK(game.over());
 }
+
+ZEN_TEST("whoever types a name has the keyboard by the box's name, for new code with another box above") {
+  Rehearsal<Settings> game;
+  game.change("name", "");
+  game.press(Key::Tab); // to the text box, the first that can have the keyboard
+  game.type("Gra");
+  const Kept kept = *Kept::from_bytes(game.snapshot());
+  const Kept* at = kept.at("states/0/ui/at");
+  ZEN_CHECK(at && at->as_text() && at->as_text()->ends_with(".#name"));
+  game.reload();
+  game.type("ce");
+  ZEN_CHECK(game.sees("Grace plays on Fair"));
+}

@@ -25,7 +25,7 @@ public:
     auto& form = page.add<Layout>().panel().spacing(14).width(fill()).max_width(340);
     form.add<Text>("Settings").text_size(28);
     form.add<Text>("Name").faint();
-    form.add<TextBox>(&name).hint("Who is playing?").at_most(12).width(fill());
+    form.add<TextBox>(&name).name("name").hint("Who is playing?").at_most(12).width(fill());
     form.add<Text>([this] { return std::format("Sound, {:.0f}%", volume * 100); }).faint();
     form.add<Slider>(&volume, 0, 1).width(fill());
     form.add<Text>("How hard").faint();

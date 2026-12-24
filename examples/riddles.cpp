@@ -18,7 +18,7 @@ public:
   Riddles() {
     auto& page = root.add<Layout>().spacing(16).align(Align::Center).pin(Spot::Middle);
     page.add<Text>(&words).text_size(28);
-    page.add<TextBox>(&guess).hint("One word").on_enter([this] { check(); });
+    page.add<TextBox>(&guess).name("guess").hint("One word").on_enter([this] { check(); });
     page.add<Button>("Another").quiet().on_click([this] { ask(); });
     page.add<Text>("Solved: {}", &solved).faint();
 
