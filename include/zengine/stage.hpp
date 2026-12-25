@@ -32,11 +32,14 @@ public:
   void recall(std::string_view kept);
   void change(const std::string& path, std::string_view kept);
   void assets_changed();
+  void files(const msg::Files& files);
   void show_boxes(bool on) { _boxes = on; }
   void closing();
   void hear(const std::type_info& type, const void* message);
 
-  std::string snapshot() const;
+  /// All it is, as new code or a step back takes it over; `held` is the same, as Loom carries it.
+  std::string snapshot() const { return std::string(as_text(held())); }
+  loom::Bytes held() const;
   void revive(std::string_view kept);
 
   /// Say what has gathered to be said.
@@ -49,6 +52,9 @@ public:
   const std::string& trouble() const { return _trouble; }
   Kept kept() const;
 
+  /// The game's waker, and the player told of it, once.
+  Waker waker();
+
 private:
   friend class GameState;
   using Words = std::function<void(loom::Mail&)>;
@@ -56,23 +62,32 @@ private:
     detail::Going how;
     GameState* from;
     std::unique_ptr<GameState> to; ///< null to pop
+    Kept made; ///< what `to` remembered when it was made, before anything was set on it
   };
 
   /// `theme` is what it begins with; when null, that of the state it will stand on.
   std::unique_ptr<GameState> make(const detail::StateKind& kind, const Theme* theme = nullptr);
   void settle_moves();
   void drop_top(std::vector<std::unique_ptr<GameState>>& gone);
+  /// Tell the state a move puts in place what is remembered of its kind now, but for what was set
+  /// on it.
+  void catch_up(const Move& move);
   void update_once(double dt);
   void lay_out(double dt);
   void draw(std::int64_t step);
   void draw_trouble(Graphics& g) const;
   void take_back(const Kept& from, bool input_too);
   /// Be the game that was kept, or show why it cannot be made and go on keeping it.
-  void become(const char* doing, const Kept& from);
+  void become(const char* doing, Kept from);
   void apply_load();
   void note_remembered();
   /// What is remembered, with what the states on the stack have now.
   Kept memory() const;
+  /// What a state remembers now, by its members' names.
+  static Kept remembered_by(GameState& state);
+  /// Write what `kept` gives, name by name.
+  void write_kept(Keeper& to) const;
+  std::string kept_bytes() const;
   template <class F>
   void guarded(const char* doing, F&& what);
   GameState* under(const GameState* s) const;
@@ -86,7 +101,9 @@ private:
   std::vector<Words> _words;
   Input _raw, _input;
   Random _random;
+  WallClock _wall_clock;
   Assets _assets;
+  std::shared_ptr<const std::map<std::string, std::string>> _handed; ///< the files, when it was given them
   std::string _asset_folder;
   std::set<std::pair<std::string, std::uint32_t>> _says, _refused; ///< shapes; refused: said so once
   Vector2 _size{960, 600};
@@ -97,13 +114,25 @@ private:
   msg::WindowWays _ways_sent;
   std::optional<std::string> _to_load;
   std::string _trouble;
+  std::shared_ptr<detail::Bell> _bell; ///< null until a waker is asked for
   bool _being_made = true;
-  std::int64_t _still = 0; ///< frames since the player last did something
+  double _still = 0; ///< seconds since the player last did something, or the game was woken
+  std::int64_t _drawn = 0; ///< the step of the last picture
+  bool _rested = false;    ///< it said that nothing changes until the player does something
   int _since_remembered = 0;
+  mutable std::size_t _kept_size = 0; ///< of the last snapshot, which the next will be about as large as
   bool _begun = false, _over = false, _boxes = false;
+  bool _hearing = false; ///< a message of another weave's, which can be answered
 };
 
 namespace detail {
+
+/// msg::Held with these bytes in it, which are handed on and not copied.
+inline loom::Value held_value(loom::Bytes kept) {
+  loom::Value v(loom::schema_of<msg::Held>());
+  v.set("kept", loom::Cell::bytes(std::move(kept)));
+  return v;
+}
 
 /// What every stage does with Zengine's own messages. `Self` has a StageCore called `core()`.
 template <class Self>
@@ -116,6 +145,7 @@ public:
     core().change(m.path, as_text(m.kept)), core().speak(mail);
   }
   void on(const msg::AssetsChanged&, loom::Mail&) { core().assets_changed(); }
+  void on(const msg::Files& m, loom::Mail&) { core().files(m); }
   void on(const msg::ShowBoxes& m, loom::Mail&) { core().show_boxes(m.on); }
   void on(const msg::Closing&, loom::Mail& mail) { core().closing(), core().speak(mail); }
 
@@ -125,10 +155,10 @@ private:
 
 template <class... Heard>
 using StageAccepts = loom::Accept<msg::Begin, msg::Step, msg::Recall, msg::Change, msg::AssetsChanged,
-                                  msg::ShowBoxes, msg::Closing, Heard...>;
+                                  msg::Files, msg::ShowBoxes, msg::Closing, Heard...>;
 template <class... Said>
 using StageEmits = loom::Emit<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound, msg::StopSound,
-                              msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::Quit, Said...>;
+                              msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::WakeOn, msg::Quit, Said...>;
 
 template <class First>
 Window window_of() {
@@ -184,9 +214,7 @@ public:
     _core.hear(typeid(T), &m), _core.speak(mail);
   }
 
-  loom::Value snapshot() const override {
-    return loom::to_value(msg::Held{as_bytes(_core.snapshot())});
-  }
+  loom::Value snapshot() const override { return detail::held_value(_core.held()); }
   void revive(const loom::Value& v) override {
     _core.revive(as_text(loom::from_value<msg::Held>(v).kept));
   }

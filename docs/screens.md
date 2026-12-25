@@ -40,7 +40,7 @@ public:
         .enabled_when([this] { return gold >= 20; })
         .on_click([this] { gold -= 20, ++swords; });
     side.add<Text>("{} swords", &swords).shown_when([this] { return swords > 0; });
-    side.add<TextBox>(&name).at_most(12);
+    side.add<TextBox>(&name).name("name").at_most(12);
     side.add<Repeat>([this] { return int(found.size()); }, [this](Layout& row, int i) {
       row.add<Text>([this, i] { return found[std::size_t(i)]; });
     });
@@ -55,7 +55,9 @@ colour or a yes or no, it also takes a pointer to one, or a function that works 
 it again every frame. That is a live value.
 
 Point at members of the state. An element of a vector moves when the vector grows, so look it up in
-a function by its place each time, as the row above does with `found`.
+a function by its place each time, as the row above does with `found`. A `CheckBox` and a `TextBox`
+take a pointer alone: for one in a row, `reserve` the most the vector will hold before anything
+[points into it](keeping-state.md#point-at-what-is-kept).
 
 ### Know what there is to add
 
@@ -151,11 +153,13 @@ Settings such as `background`, `border`, `rounded`, `shadow` and `faded` dress a
 ## Let the keyboard work it
 
 Tab goes from one component to the next, the arrow keys then move among them, and Enter or Space
-clicks. You write nothing for it. Two settings add to it.
+clicks. You write nothing for it. Three settings add to it.
 
 - `menu()` on a layout gives its first button the keyboard from the start, so the arrows work at
   once.
 - `key(Key::Escape)` on a button makes that key do what a click does.
+- `name("words")` on a text box lets whoever types in it go on there when your new code has another
+  box above it. Without a name the keyboard goes by the box's number, and the words into another.
 
 A component uses up what it is given: a click on a button is not also a click on the game behind it
 ([input](input.md#let-the-screen-have-its-share)).
@@ -170,9 +174,10 @@ A component uses up what it is given: a click on a button is not also a click on
 
 ## Show a long list
 
-A `Repeat` makes a row for everything in the list. A `VirtualList` inside a `ScrollView` makes only
-the rows that can be seen, so ten thousand rows cost what a screenful does. Every row is as tall as
-you say.
+A `Repeat` makes a row for everything in the list. It is a layout of its own, so set the `spacing`
+between the rows, and the `width` they are to fill, on it. A `VirtualList` inside a `ScrollView`
+makes only the rows that can be seen, so ten thousand rows cost what a screenful does. Every row is
+as tall as you say.
 
 ```cpp
 class Library : public GameState {

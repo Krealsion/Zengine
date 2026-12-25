@@ -145,6 +145,7 @@ void Component::refresh() {
   _border_now = _border.get();
   _solid_now = _solid.get();
   _nudge_now = _nudge.get();
+  _rounded_now = _rounded;
   _asked_width = _asked_height = -1;
 }
 
@@ -167,11 +168,11 @@ double Component::tall(double width) {
 
 void Component::draw_box(Graphics& g) {
   if (_shadow > 0)
-    g.fill_shadow(_box.moved({0, _shadow / 4}), colors::black.faded(_shadow_solid), _shadow, _rounded);
-  if (_background_now.alpha) g.fill_rectangle(_box, _background_now, _rounded);
-  if (!_shader.empty()) g.fill_shader(_box, _shader, _rounded);
-  if (_pattern) g.fill_pattern(_box, *_pattern, _rounded);
-  if (_border_now.alpha) g.draw_rectangle(_box, _border_now, _border_thickness, _rounded);
+    g.fill_shadow(_box.moved({0, _shadow / 4}), colors::black.faded(_shadow_solid), _shadow, _rounded_now);
+  if (_background_now.alpha) g.fill_rectangle(_box, _background_now, _rounded_now);
+  if (!_shader.empty()) g.fill_shader(_box, _shader, _rounded_now);
+  if (_pattern) g.fill_pattern(_box, *_pattern, _rounded_now);
+  if (_border_now.alpha) g.draw_rectangle(_box, _border_now, _border_thickness, _rounded_now);
 }
 
 void Component::draw_all(Graphics& g) {
@@ -232,8 +233,9 @@ void Layout::refresh() {
     const Theme& t = theme();
     if (_background.is_constant() && _background_now.alpha == 0) _background_now = t.panel;
     if (_border.is_constant() && _border_now.alpha == 0) _border_now = t.line, _border_thickness = 1;
-    if (_rounded == 0) _rounded = t.rounded * 1.5;
+    if (_rounded == 0) _rounded_now = t.rounded * 1.5;
   }
+  fit_rows();
   for (std::size_t i = 0; i < _children.size(); ++i) _children[i]->refresh();
 }
 
@@ -248,6 +250,9 @@ std::vector<Component*> Layout::flow() const {
 
 namespace {
 
+/// Room with no end to it: what a scroll that goes sideways has for what is in it.
+constexpr double endless = 1e9;
+
 double gaps(std::size_t count, double spacing) { return count > 1 ? spacing * double(count - 1) : 0; }
 
 /// What a size comes to in `room`, where `natural` is how big the component would be by itself.
@@ -261,8 +266,14 @@ double come_to(const Size& s, double room, double natural) {
   return natural;
 }
 
+/// What a size comes to where there is no room to take a part of yet: that is worked out from it.
+double by_itself(const Size& s, const auto& natural, const auto& limit) {
+  if (s.kind == Size::Kind::Pixels) return limit(s.amount);
+  return s.kind == Size::Kind::Fit ? limit(natural() + s.plus) : natural();
+}
+
 /// Share what is left over among those that fill. One that reaches its own limit gives the rest
-/// back to the others.
+/// back to the others, or takes from them what it needs beyond its share.
 void share_out(double left, const std::vector<Component*>& all, std::vector<double>& sizes,
                const auto& size_of, const auto& limit) {
   std::vector<bool> settled(all.size());
@@ -272,18 +283,25 @@ void share_out(double left, const std::vector<Component*>& all, std::vector<doub
       if (size_of(*all[i]).kind == Size::Kind::Fill && !settled[i]) shares += size_of(*all[i]).amount;
     if (shares <= 0) return;
     const double each = std::max(0.0, left) / shares;
-    bool again = false;
+    // Two limits may pull against each other: one that is held up leaves less for one that is held
+    // down, whose limit may then be none. So only those on the side that weighs more settle in one
+    // round, and the others are asked again.
+    double beyond = 0;
+    std::vector<double> off(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
       const Size& s = size_of(*all[i]);
       if (s.kind != Size::Kind::Fill || settled[i]) continue;
       sizes[i] = limit(*all[i], each * s.amount + s.plus);
-      if (sizes[i] != each * s.amount + s.plus) {
-        settled[i] = true;
-        left -= sizes[i];
-        again = true;
-      }
+      beyond += off[i] = sizes[i] - (each * s.amount + s.plus);
     }
-    if (!again) return;
+    bool again = false;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      if (beyond > 0 ? off[i] <= 0 : beyond < 0 ? off[i] >= 0 : off[i] == 0) continue;
+      settled[i] = true;
+      left -= sizes[i];
+      again = true;
+    }
+    if (!again || beyond == 0) return;
   }
 }
 
@@ -399,10 +417,8 @@ double Layout::fit_width(double widest) {
     return out;
   }
   const auto own = [&](Component& c, double room) {
-    const double w = c._width.kind == Size::Kind::Pixels
-                         ? c.limit_width(c._width.amount)
-                         : c.wide(std::max(0.0, room - c._margin.across()));
-    return w + c._margin.across();
+    return by_itself(c._width, [&] { return c.wide(std::max(0.0, room - c._margin.across())); },
+                     [&](double w) { return c.limit_width(w); }) + c._margin.across();
   };
   double out = 0;
   if (_way == Way::Across) {
@@ -427,8 +443,8 @@ double Layout::fit_height(double width) {
     return out;
   }
   const auto own = [](Component& c, double w) {
-    return (c._height.kind == Size::Kind::Pixels ? c.limit_height(c._height.amount) : c.tall(w)) +
-           c._margin.down();
+    return by_itself(c._height, [&] { return c.tall(w); },
+                     [&](double h) { return c.limit_height(h); }) + c._margin.down();
   };
   const auto across = [](Component& c, double room) {
     room -= c._margin.across();
@@ -528,8 +544,8 @@ void Layout::arrange(const Rectangle& room) {
         const double rw = each - c._margin.across();
         const double w = c.limit_width(
             come_to(c._width, rw, c._width.kind == Size::Kind::Fit ? c.wide(rw) : 0));
-        const double h = c._height.kind == Size::Kind::Pixels ? c.limit_height(c._height.amount)
-                                                              : c.tall(w);
+        const double h = by_itself(c._height, [&] { return c.tall(w); },
+                                   [&](double tall) { return c.limit_height(tall); });
         line = std::max(line, h + c._margin.down());
       }
       for (std::size_t k = i; k < end; ++k)
@@ -651,28 +667,50 @@ std::pair<int, int> VirtualList::wanted(int count) const {
   return {std::clamp(first, 0, count - 1), std::clamp(last, 0, count - 1)};
 }
 
-void VirtualList::refresh() {
+int VirtualList::number_of(std::size_t i) const {
+  for (const auto& [number, row] : _rows)
+    if (row == _children[i].get()) return number;
+  return -1 - int(i); // something else that was added to it
+}
+
+std::unique_ptr<Component> VirtualList::release(Component& child) {
+  const auto row = std::find_if(_rows.begin(), _rows.end(), [&](const auto& r) { return r.second == &child; });
+  if (row != _rows.end()) _let_go.push_back(row->first), _rows.erase(row);
+  return Layout::release(child);
+}
+
+void VirtualList::fit_rows() {
   const int count = std::max(0, _how_many.get());
   const auto [first, last] = wanted(count);
   // Let go of rows well out of view, and of rows past the end.
   for (auto it = _rows.begin(); it != _rows.end();) {
-    if (it->first < first - _overscan || it->first > last + _overscan || it->first >= count) {
-      const int i = it->first;
-      it->second->remove();
-      it = _rows.erase(it);
-      if (_dropped) _dropped(i);
-    } else {
-      ++it;
-    }
+    Layout& row = *it->second;
+    const int i = it->first;
+    ++it; // before the row goes, and its place in the map with it
+    if (i < first - _overscan || i > last + _overscan || i >= count) row.remove();
   }
+  for (const int i : std::exchange(_let_go, {}))
+    if (_dropped) _dropped(i);
   for (int i = first; i <= last && count > 0; ++i) {
     if (_rows.contains(i)) continue;
-    Layout& row = add<Layout>();
+    // Before the next row there is, wherever the list was scrolled from: Tab goes by their order.
+    const auto next = _rows.upper_bound(i);
+    std::size_t at = _children.size();
+    while (next != _rows.end() && _children[--at].get() != next->second) {}
+    auto made = std::make_unique<Layout>();
+    Layout& row = *made;
+    _rows[i] = &row; // before it is built, which may take it out
+    insert(at, std::move(made));
     row.width(fill());
     if (_build) _build(row, i);
-    _rows[i] = &row;
   }
-  Layout::refresh();
+}
+
+double VirtualList::fit_width(double widest) {
+  if (widest < endless / 2) return widest;
+  double out = 0;
+  for (const auto& [i, row] : _rows) out = std::max(out, row->wide(widest) + row->_margin.across());
+  return out;
 }
 
 double VirtualList::fit_height(double) {
@@ -687,16 +725,34 @@ void VirtualList::place(const Rectangle& b) {
     place_child(*row, {in.x, in.y + i * (_row + _spacing), in.width, _row});
 }
 
-void Repeat::refresh() {
-  const int wanted = std::max(0, _how_many.get());
-  while (int(count()) > wanted) child(count() - 1).remove();
-  while (int(count()) < wanted) {
-    const int i = int(count());
-    Layout& row = add<Layout>();
+std::unique_ptr<Component> Repeat::release(Component& child) {
+  const auto row = std::find(_rows.begin(), _rows.end(), &child);
+  if (row != _rows.end()) *row = nullptr;
+  return Layout::release(child);
+}
+
+void Repeat::fit_rows() {
+  const auto wanted = std::size_t(std::max(0, _how_many.get()));
+  for (; _rows.size() > wanted; _rows.pop_back())
+    if (_rows.back()) _rows.back()->remove();
+  _rows.resize(wanted);
+  for (std::size_t i = 0; i < wanted; ++i) {
+    if (_rows[i]) continue;
+    // Right after the row before it, or before the next there is: something else may stand around
+    // the rows. Looked for from the end, where a list that grows has it at once.
+    const bool after = i > 0 && _rows[i - 1];
+    const Component* beside = after ? _rows[i - 1] : nullptr;
+    for (std::size_t next = i + 1; !beside && next < wanted; ++next) beside = _rows[next];
+    std::size_t at = _children.size();
+    while (beside && _children[at - 1].get() != beside) --at;
+    if (beside && !after) --at;
+    auto made = std::make_unique<Layout>();
+    Layout& row = *made;
+    _rows[i] = &row; // before it is built, which may take it out
+    insert(at, std::move(made));
     row.width(fill());
-    if (_build) _build(row, i);
+    if (_build) _build(row, int(i));
   }
-  Layout::refresh();
 }
 
 // ---- scrolling ----
@@ -715,7 +771,7 @@ void ScrollView::place(const Rectangle& b) {
   const Rectangle in = inside();
   // What is in it is laid out in as much room as it wants, and slid to where it is scrolled to.
   double width = in.width;
-  if (_sideways) width = std::max(width, fit_width(1e9));
+  if (_sideways) width = std::max(width, fit_width(endless));
   _content = {width, fit_height(width)};
   if (_content.y > in.height && !_sideways) {
     width = std::max(0.0, width - bar_width - 4); // clear of the bar
@@ -730,7 +786,7 @@ void ScrollView::place(const Rectangle& b) {
 
 void ScrollView::update(double dt) {
   // Most of the way there in a tenth of a second, whatever the frame rate.
-  const double t = _dragging ? 1 : 1 - std::exp(-dt * 24);
+  const double t = dragging() ? 1 : 1 - std::exp(-dt * 24);
   _offset = lerp(_offset, _target, t);
   if (_offset.distance_to(_target) < 0.5) _offset = _target;
 }
@@ -787,17 +843,25 @@ void ScrollView::draw_over(Graphics& g) {
   for (const bool across : {false, true}) {
     const Rectangle b = bar(across);
     if (!b.empty())
-      g.fill_rectangle(b.grown(-2), theme().faint.faded(_dragging ? 0.9 : hovered() ? 0.6 : 0.35),
+      g.fill_rectangle(b.grown(-2), theme().faint.faded(dragging() ? 0.9 : hovered() ? 0.6 : 0.35),
                        bar_width);
   }
 }
 
-void ScrollView::reveal(const Rectangle& b) {
-  const Rectangle in = inside();
-  if (b.top() < in.top()) _target.y = _offset.y + b.top() - in.top();
-  if (b.bottom() > in.bottom()) _target.y = _offset.y + b.bottom() - in.bottom();
-  if (_sideways && b.left() < in.left()) _target.x = _offset.x + b.left() - in.left();
-  if (_sideways && b.right() > in.right()) _target.x = _offset.x + b.right() - in.right();
+void ScrollView::reveal(const Rectangle& b) { bring(b); }
+
+Rectangle ScrollView::bring(const Rectangle& b) {
+  // How far to go for what lies from `start` before one edge to `end` past the other: none when it
+  // is within both, or over both.
+  const auto by = [](double start, double end) {
+    return start < 0 && end < 0 ? std::max(start, end) : start > 0 && end > 0 ? std::min(start, end) : 0.0;
+  };
+  const Rectangle in = inside(), there = b.moved(_offset - _target); // at the end of its glide
+  if (_sideways) _target.x += by(there.left() - in.left(), there.right() - in.right());
+  _target.y += by(there.top() - in.top(), there.bottom() - in.bottom());
+  const Vector2 most = furthest();
+  const Vector2 rest{std::clamp(_target.x, 0.0, most.x), std::clamp(_target.y, 0.0, most.y)};
+  return b.moved(_offset - rest).common(in);
 }
 
 } // namespace zen

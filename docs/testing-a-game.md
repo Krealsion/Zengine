@@ -53,6 +53,7 @@ A test program run by itself takes words, and runs the tests whose names hold on
 |---|---|
 | `run(3)` | lets three seconds of the game go by |
 | `step(10)` | lets ten updates go by, sixty to a second |
+| `display(144)` | goes on as on a display that shows 144 pictures a second, with updates as short |
 | `press`, `hold`, `release` | one key: down and up, down, up |
 | `click`, `move_mouse`, `drag`, `turn_wheel` | the mouse |
 | `type("Ada")` | words, for the text box that has the keyboard, or a state that asks `input.typed()` |
@@ -64,6 +65,10 @@ if it threw something. A game that throws stands still, so a last line of
 
 To begin a test in the middle of a game, set the state's members, or change a kept value by its path
 as the workbench does: `game.change("ball/x", 300)`.
+
+A state that asks [what day it is](reference/game-state.md#the-clock-on-the-wall) is told by the
+test: `set_clock(local_days(2026y / December / 31) + 23h + 59min)`, and once more for the minute after.
+Until then it is noon on the first of January 2026, wherever and whenever the test runs.
 
 ## Check that nothing is lost
 
@@ -100,7 +105,7 @@ A rehearsal runs the game's real code, with stand-ins for the window, the sound 
   in Zengine's own.
 - It begins with nothing saved and nothing remembered. A save made in a test can be loaded in the
   same test.
-- Its luck begins at the same place each time.
+- Its luck begins at the same place each time, and its clock stands.
 - When the game ends itself, `over()` is true, and the states' `leave` is not called.
 
 To try the whole program instead, with its window's drawing and its files, run it with `--picture`

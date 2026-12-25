@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "name": "zengine",
+  "on": {
+    "loom": {
+      "repo": "https://github.com/Krealsion/Loom.git",
+      "ref": "f96f6cea7b28e13d12df0cedcc009217b68353cc"
+    }
+  }
+}

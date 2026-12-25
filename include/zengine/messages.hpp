@@ -14,7 +14,9 @@
 #include <string>
 #include <vector>
 
-/// A shape whose name on the bus is not its name in the code.
+/// A shape whose name on the bus is not its name in the code. Who was built with one form of it
+/// hears nothing of another by the same name and version, so a changed shape is a new version
+/// (tests/test_messages.cpp).
 #define ZENGINE_SHAPE(Name, spoken, version, ...)                                                  \
   using ZenSelf = Name;                                                                            \
   static constexpr const char* zen_name = spoken;                                                  \
@@ -50,14 +52,14 @@ struct Remember {
 };
 
 /// To the game: what it needs to know of the outside. The first one starts it; another, sent when
-/// its code has been replaced, only tells it again.
+/// its code has been replaced, only tells it again. Version 1 did not say what is remembered.
 struct Begin {
   std::string assets; ///< the folder its files are in
   std::int64_t seed = 0;
   std::vector<Save> saves;
   loom::Bytes remembered; ///< as the last Remember said it, or empty
   bool being_made = true; ///< false for a game as it is handed to people
-  ZENGINE_SHAPE(Begin, "zengine.Begin", 1, ZEN_FIELDS(assets, seed, saves, remembered, being_made));
+  ZENGINE_SHAPE(Begin, "zengine.Begin", 2, ZEN_FIELDS(assets, seed, saves, remembered, being_made));
 };
 
 struct InputEvent {
@@ -69,7 +71,9 @@ struct InputEvent {
 };
 
 /// To the game: move on by `times` updates of `dt` each, and draw. The events came since the last
-/// one. The same steps given to the same game always end in the same place.
+/// one, and among them, when it is another than the game was last told, what the clock on the wall
+/// says (zen::Event::Kind::Clock). The same steps given to the same game always end in the same place.
+/// One of no updates that comes before the Begin only tells the clock, for the first state's start().
 struct Step {
   std::int64_t number = 0;
   double dt = 0;
@@ -85,7 +89,7 @@ struct Picture {
   loom::Bytes ink; ///< what zen::read_ink reads
   std::int64_t cursor = 0;
   bool wants_words = false; ///< somebody is there to take the words the player types
-  bool rests = false;       ///< nothing will change until the player does something
+  bool rests = false;       ///< nothing will change until the player does something or the minute is another
   ZENGINE_SHAPE(Picture, "zengine.Picture", 1, ZEN_FIELDS(step, ink, cursor, wants_words, rests));
 };
 
@@ -153,6 +157,14 @@ struct Note {
   ZENGINE_SHAPE(Note, "zengine.Note", 1, ZEN_FIELDS(words, trouble));
 };
 
+/// To the conductor: an event of this process that a thread of the game's sets when the game is to
+/// take an update though the player does nothing (GameState::waker). Said once, when the first
+/// waker is made. The conductor resets it.
+struct WakeOn {
+  std::int64_t event = 0; ///< a Windows HANDLE
+  ZENGINE_SHAPE(WakeOn, "zengine.WakeOn", 1, ZEN_FIELDS(event));
+};
+
 /// To the conductor: the game is over.
 struct Quit {
   ZENGINE_SHAPE(Quit, "zengine.Quit", 1);
@@ -206,6 +218,20 @@ struct Drive {
   ZENGINE_SHAPE(Drive, "zengine.Drive", 1, ZEN_FIELDS(what, to));
 };
 
+/// One of a game's files, by its name in the assets folder.
+struct File {
+  std::string name;
+  loom::Bytes bytes; ///< all of it; of a picture its beginning, which says how big it is
+  ZENGINE_SHAPE(File, "zengine.File", 1, ZEN_FIELDS(name, bytes));
+};
+
+/// To a game that can read no file, as one in Loom's box: those it brings with it, said before its Begin, and again
+/// when they change or it was made anew. From then on it reads these and asks for no other.
+struct Files {
+  std::vector<File> files;
+  ZENGINE_SHAPE(Files, "zengine.Files", 1, ZEN_FIELDS(files));
+};
+
 /// To whoever holds files open: the game's assets changed on disk.
 struct AssetsChanged {
   ZENGINE_SHAPE(AssetsChanged, "zengine.AssetsChanged", 1);
@@ -226,7 +252,10 @@ inline msg::Held held_by(loom::Switchboard& bus, loom::WeaveId id) {
   const auto held = loom::admit(loom::parse(bus.snapshot_bytes(id)), loom::schema_of<msg::Held>());
   return held.ok() ? loom::from_value<msg::Held>(held.value()) : msg::Held{};
 }
-inline loom::Bytes as_bytes(std::string_view s) { return loom::Bytes(s.begin(), s.end()); }
+inline loom::Bytes as_bytes(std::string_view s) {
+  const auto* const from = reinterpret_cast<const std::uint8_t*>(s.data());
+  return loom::Bytes(from, from + s.size()); // as bytes, which are copied all at once
+}
 inline std::string_view as_text(const loom::Bytes& b) {
   return {reinterpret_cast<const char*>(b.data()), b.size()};
 }

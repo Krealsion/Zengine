@@ -103,9 +103,13 @@ the screen to a file, and ends.
 .\play pong --replay rally.run
 ```
 
-A game that takes its luck from `random` and its time from `dt` goes the same way both times. Each
-run says at which step it ended, and a short fingerprint of everything the game then kept. The same
-fingerprint twice means that the game ended in the same place.
+What you take back in the workbench is taken out of the run as well.
+
+A game that takes its luck from `random`, its time from `dt` and the day from `wall_clock` goes the
+same way both times: it is told the times that the clock said then. Each run says at which step it
+ended, and a short fingerprint of everything the game then kept, before its states hear `leave()`.
+The same fingerprint twice means that the game ended in the same place, also when the two were
+played in different folders.
 
 `.\play pong --help` lists everything the program can be told, and so does
 [the command line](reference/building.md#the-command-line).

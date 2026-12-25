@@ -20,9 +20,14 @@ The guide is [keeping state](../keeping-state.md); the headers are
 | another state of the same type | starts at its default | starts with what was last noted |
 | the program started again | gone, unless a save is loaded | there |
 
-What is remembered is noted every 120 pictures, whenever a state is made or taken away, before a
-save is loaded, and when the game is closed. New code and a step back take it along whole: also what
-belongs to a state that is not on the stack then.
+What is remembered is noted every 120 pictures, whenever a state is made, once a state that is taken
+away has had its `leave()`, before a save is loaded, and when the game is closed. New code and a
+step back take it along whole: also what belongs to a state that is not on the stack then.
+
+A state that `replace` or `go_to` puts in the place of one of its own type is made before that one
+leaves, and has the last word. What was set on the new one stays, as in `replace<Run>().best = 0`;
+the rest is what the old one had in the end, with what it changed in its `leave()`. Then comes the
+new one's `start()`, which may change any of it.
 
 ## What can be kept
 
@@ -67,7 +72,11 @@ tree.
 
 A saved game is a tree with `states` in it, a list from the bottom of the stack up. In each, `is` is
 the state's class, `kept` holds its members by name, `time` is how long it has been played, and `ui`
-is where its lists are scrolled to and which component has the keyboard. `begins` is the theme it
+is where its lists are scrolled to and which component has the keyboard. Each component is found
+again by the way to it from `root`: by its [`name`](components.md#what-every-component-can-be-told)
+where it has one, by its row in a `VirtualList`, and else by its number among those beside it. So a
+name keeps the keyboard and the scroll with a component when new code puts another before it.
+`begins` is the theme it
 began with, there when that is not the theme of the state below, and `theme` the one it has, there
 when it changed after the constructor. So a tool can read a save without the game:
 

@@ -46,7 +46,8 @@ Key key_named(std::string_view name);
 
 enum class Mouse : std::int64_t { Left = 0, Middle, Right, Back, Forward };
 
-/// One thing the player did, as it crosses from the window to the game.
+/// One thing the player did, or that came from outside beside it, as it crosses from the window to
+/// the game.
 struct Event {
   enum class Kind : std::int64_t {
     KeyDown,   ///< which = the Key
@@ -60,6 +61,8 @@ struct Event {
     Typed,     ///< text
     Pasted,    ///< text
     Unfocused, ///< another window took the keyboard, so every key and button counts as let go
+    Clock,     ///< the clock on the wall (wall_clock.hpp), which is nothing the player did: which = the
+               ///< minute, counted from 1970 in UTC, where.x = how many the player's time is ahead of it
   };
   Kind kind = Kind::KeyDown;
   std::int64_t which = 0;
@@ -126,6 +129,11 @@ public:
   }
   const std::string& pasted() const { return _pasted; }
 
+  /// What happened this frame, one after the other. All the above says how things stand at the frame's end, which is what
+  /// a game wants; what takes a line, or hands keys on, wants to know what came first: "ls", Enter, "cd" are three things
+  /// however slow the frame was. What was used up is not among them.
+  const std::vector<Event>& happened() const { return _happened; }
+
   /// Use something up, so that nothing after this sees it happen. A key or button that is down
   /// counts as up until it is pressed again.
   void take(Key key);
@@ -160,6 +168,7 @@ private:
   Vector2 _mouse, _moved, _wheel;
   bool _over = false;
   std::string _typed, _pasted;
+  std::vector<Event> _happened;
 
   friend class StageCore;
   mutable bool _typed_asked = false;

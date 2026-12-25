@@ -4,6 +4,17 @@
 
 #include <zengine/font.hpp>
 
+#if defined(__wasm__)
+// In Loom's box there is no machine to look at: whoever asks for one of its fonts is told that there is none.
+namespace zen {
+std::shared_ptr<const Font> Font::on_machine(std::string_view) { return nullptr; }
+std::string Font::machine_file(std::string_view) { return {}; }
+std::vector<std::string> Font::machine_names() { return {}; }
+} // namespace zen
+#else
+
+#include "files.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -190,7 +201,7 @@ const MachineFont* chosen(const Machine& m, std::string_view name) {
   // A kind, and the faces of it to look for in order: the first this machine has.
   static const std::map<std::string, std::vector<std::string>> kinds{
       {"monospace", {"Cascadia Mono", "Consolas", "Courier New", "Menlo", "Monaco", "DejaVu Sans Mono", "Liberation Mono",
-                     "Noto Sans Mono"}},
+                     "Noto Sans Mono", "Ubuntu Sans Mono", "Ubuntu Mono", "Adwaita Mono", "Source Code Pro"}},
       {"serif", {"Georgia", "Times New Roman", "Cambria", "DejaVu Serif", "Liberation Serif", "Noto Serif", "Times"}},
       {"sans", {"Segoe UI", "Arial", "Helvetica Neue", "Helvetica", "DejaVu Sans", "Liberation Sans", "Noto Sans"}},
   };
@@ -229,8 +240,7 @@ std::shared_ptr<const Font> Font::on_machine(std::string_view name) {
   if (!f) return nullptr;
   auto& kept = m.read[f->path];
   if (!kept) {
-    std::ifstream in(f->path, std::ios::binary);
-    if (in) kept = Font::from_bytes(std::string(std::istreambuf_iterator<char>(in), {}));
+    if (auto bytes = detail::file_bytes(f->path)) kept = Font::from_bytes(std::move(*bytes));
   }
   return kept;
 }
@@ -254,3 +264,5 @@ std::vector<std::string> Font::machine_names() {
 }
 
 } // namespace zen
+
+#endif

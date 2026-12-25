@@ -6,6 +6,11 @@ This page is for everyone who changes Zengine, a person or an agent. It says how
 it, what a change has to show, how text is written here, and how a change is sent. To make a game
 with Zengine you need none of it: [making a game](docs/making-a-game.md) is the page for that.
 
+**Code from outside waits for now.** The terms on which Zengine takes somebody else's code are not
+set yet, and until they are, no pull request from outside is merged. An issue is welcome today: what
+broke, what was hard to find, what you would want. When the terms are set, this page says them, and
+everything below holds for your pull request as well.
+
 Zengine works by the same rules as [Loom](https://github.com/Krealsion/Loom), which it stands on,
 and [Loom's guide](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md) gives the reasons
 for them at length. This page holds what is true for Zengine.
@@ -27,8 +32,8 @@ for them at length. This page holds what is true for Zengine.
 
 ## Build and test
 
-You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
-newer, and Git. From the top of a clone:
+You need Windows, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, and Git. From the top of
+a clone:
 
 ```powershell
 cmake -S . -B build
@@ -40,16 +45,43 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The first configure fetches Loom at the commit in
-[cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). To build with a Loom of your own, add
-`-DZENGINE_LOOM_DIR=<folder>` to the first command.
+The first configure fetches Loom at the commit in [stands-on.json](stands-on.json). To build with a
+Loom of your own, add `-DZENGINE_LOOM_DIR=<folder>` to the first command.
 
 One test program takes words, and runs the tests whose names hold one of them:
 `.\build\tests\Release\test-stage.exe save`.
 
-Every test runs on your own machine, and nothing runs them for you after a push. So say in the pull
-request what you ran, at which commit, and with which compiler. A green says that nothing
-complained: look too at whether the test that matters was among those that ran.
+Some mistakes with memory, such as reading what was just deleted, may well pass every test. When
+your change is about what lives how long, or takes something out while it is in use, run the tests
+once more with memory checked, in a build of its own. A test then ends at the first such mistake,
+and says where:
+
+```powershell
+cmake -S . -B build-asan -DZENGINE_ASAN=ON
+```
+```powershell
+cmake --build build-asan --config Release --parallel
+```
+```powershell
+ctest --test-dir build-asan -C Release --output-on-failure
+```
+
+It needs AddressSanitizer, which Visual Studio's installer has under Individual components. The
+cases of `test-player` are tests of their own there.
+
+### On Linux
+
+GCC 14 or newer, CMake 4.2, Ninja, and SDL3 installed where CMake finds it: on Ubuntu 26.04 that is `g++ cmake
+ninja-build libsdl3-dev`. GCC 15.2 with SDL 3.4 is what was tried. The tests need no display.
+
+```bash
+cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+GitHub types the same lines for every pull request, on Windows and on Linux:
+[test.yml](.github/workflows/test.yml). Run them on your own machine first, and say in the pull request
+what you ran, at which commit, and with which compiler. A green says that nothing complained: look too
+at whether the test that matters was among those that ran.
 
 ## Make a change
 
@@ -59,8 +91,15 @@ complained: look too at whether the test that matters was among those that ran.
   reason you are there. Then mend the code. A test that has never failed has not shown that it
   catches anything. What a player does is tested with a [rehearsal](docs/testing-a-game.md); a
   change to the window, the sound or the rebuilding, in `tests/test_player.cpp`.
+- **A game may be a stranger's.** What the window, the sound and the shelf do for a game they also do for one in
+  Loom's box: whatever that says, they go on, and give it nothing but its own. `tests/test_stranger.cpp` says things
+  to them that no game would, and `ZENGINE_HOSTILE=300` in a build that checks memory lets it go on for five minutes.
 - **Try it by hand** when it can be seen or felt, with `.\play pong` or an example, and change the
   game's code while it runs: a game's state has to come through.
+- **A message that is changed is a new version.** Code built with one form of a message hears
+  nothing of another by the same name and version, and nobody is told. `tests/test_messages.cpp`
+  has what each version has held: the changed one takes the next number, and a line of its own
+  there.
 - **Keep the documentation true.** A change that makes a sentence false corrects it, in the same
   pull request, wherever it stands: a header, a guide, the reference, an example.
 - **Read the whole difference before you send it**, every file, as a reviewer will.
@@ -106,7 +145,8 @@ Three things about the pages are held by the test suite.
   makes it, never an AI agent, and no commit or pull request carries a co-author line or a credit to
   an AI. You are the one who answers for the code you send, whatever helped you write it, so take
   care in it.
-- **A maintainer merges.** Leave the pull request open once it is ready.
+- **A maintainer merges**, and one from outside only once [the terms are set](#summary). Leave the
+  pull request open once it is ready.
 
 ## Closing summary
 

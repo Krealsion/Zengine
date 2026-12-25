@@ -14,6 +14,8 @@ constexpr const char* help = R"(
   --workbench             begin with the workbench open (F1)
   --saves <folder>        keep saves there
   --seed <number>         the same luck every time
+  --clock <time>          the clock on the wall says this as it begins: "2026-12-31 23:58",
+                            or with its second and its zone, "2026-12-31 23:58:30+01:00"
   --size <w>x<h>          the window's size
   --silent                no sound
   --record <file>         write down everything the player does
@@ -119,6 +121,10 @@ int player_main(int argc, char** argv, const Built& built) {
       else if (a == "--silent") o.silent = true;
       else if (a == "--saves") o.saves = next(), saves_given = true;
       else if (a == "--seed") o.seed = std::int64_t(number(next()));
+      else if (a == "--clock") {
+        const std::string time = next();
+        if (!(o.clock = read_clock(time))) throw Unclear("\"" + time + "\" is no time. --clock wants something like \"2026-12-31 23:58\".");
+      }
       else if (a == "--record") o.record = next();
       else if (a == "--replay") o.replay = next();
       else if (a == "--after") o.after = number(next());
@@ -165,7 +171,12 @@ int player_main(int argc, char** argv, const Built& built) {
     return code;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "%s\n", e.what());
-    if (!headless && !dynamic_cast<const Unclear*>(&e))
+#if defined(_WIN32)
+    const bool seen = true;
+#else
+    const bool seen = SDL_WasInit(SDL_INIT_VIDEO) != 0; // with no display SDL's box would end this program in the middle
+#endif
+    if (!headless && seen && !dynamic_cast<const Unclear*>(&e))
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, built.name, e.what(), nullptr);
     SDL_Quit();
     return 1;

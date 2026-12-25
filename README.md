@@ -5,6 +5,9 @@ Zengine is a low-ceremony C++ engine for small games. You write a game's state, 
 stands on [Loom](https://github.com/Krealsion/Loom), a bus on which pieces of code speak in messages
 and can be replaced while the program goes on.
 
+Zengine is under the AGPL-3.0-only, and so is a game you make with it and hand to somebody:
+[what that means for your game](#what-that-means-for-your-game).
+
 ![Pong, the game that comes with Zengine, in the middle of a rally](docs/pictures/pong.png)
 
 This is a whole program:
@@ -41,8 +44,8 @@ panel where you can change each value by hand, and new code that takes over the 
 
 ## Play one
 
-You need Windows, Visual Studio's C++ tools (Zengine is built with those of 2026), CMake 3.25 or
-newer, and Git. From the top of a clone, in PowerShell:
+You need Windows, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, and Git. From the top of
+a clone, in PowerShell:
 
 ```powershell
 .\play pong
@@ -99,8 +102,8 @@ this to make a game. It is there when you want a game that
 Loom is built from its source along with Zengine, and there are two ways to it.
 
 - **Say nothing, and it is fetched.** CMake takes Loom from GitHub into the build folder, at the one
-  commit named in [cmake/ZengineLoom.cmake](cmake/ZengineLoom.cmake). This is what `.\play` and the
-  starter do. It needs the network the first time.
+  commit named in [stands-on.json](stands-on.json). This is what `.\play` and the starter do. It
+  needs the network the first time.
 - **Say where it is.** With a clone of Loom of your own, configure with
 
   ```powershell
@@ -111,8 +114,8 @@ Loom is built from its source along with Zengine, and there are two ways to it.
 
 ## Good to know
 
-- Zengine is built and run on Windows with Visual C++. Its code asks little of Windows in
-  particular, and nobody has tried it elsewhere.
+- Zengine is built and run on Windows with Visual C++. On Linux it is built with GCC 15, on Ubuntu 26.04, and its
+  tests pass there: [how](CONTRIBUTING.md#on-linux). `play` and the hotkey are Windows' alone.
 - Input is the keyboard and the mouse.
 - Sounds are `.wav`, pictures are `.png` and fonts are `.ttf`.
 - When a game throws an exception it stops and says what was thrown, and goes on once the code is
@@ -127,10 +130,21 @@ unless a file or directory states otherwise. [LICENSE](LICENSE) is its whole tex
 the same way. What others made, in [third_party](third_party), stays under licences of its own:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+### What that means for your game
+
+**A game made with Zengine comes under the AGPL's terms.** Zengine and Loom are part of it, so when
+you hand it to somebody, the whole game goes under the AGPL-3.0-only, your own code included, and
+its source goes with it. Whoever plays it over a network, without being handed it, is offered the
+source too. A game that only you play asks nothing of you.
+
+Loom is drafting [a creations
+exception](https://github.com/Krealsion/Loom/blob/main/LICENSING.md#what-this-means): an additional
+permission meant to keep what you create yours. Until it is published there is none, and the terms
+above are the ones that hold.
+
 ### When you hand a game to somebody
 
-A game made with Zengine has Zengine and Loom in it, so it is handed on under the AGPL-3.0-only as
-well. This is what that asks of you, in short; LICENSE is what counts.
+This is what the licence asks of you then, in short; LICENSE is what counts.
 
 - **Leave the `licences` folder with the game.** The [build puts it
   there](docs/making-a-game.md#hand-the-game-to-somebody), beside the program. It holds Zengine's

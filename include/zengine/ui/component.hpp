@@ -293,7 +293,7 @@ public:
   bool enabled() const { return _enabled; }
   /// The mouse is on it, or on something in it.
   bool hovered() const { return _hovered; }
-  /// The mouse went down on it and has not been let go.
+  /// The mouse went down on it and has not been let go, and it could be seen and used all along.
   bool held() const;
   bool focused() const;
   Layout* parent() const { return _parent; }
@@ -317,7 +317,9 @@ protected:
   virtual double fit_width(double widest) { return (void)widest, 0; }
   virtual double fit_height(double width) { return (void)width, 0; }
 
-  /// The mouse goes down on it at `at`, moves while held, and is let go.
+  /// The mouse goes down on it at `at`, moves while held, and is let go. Once it is hidden or
+  /// cannot be used, or another state is over its own, it is no longer held, and hears nothing more
+  /// of that press, not even on_release: what lasts as long as the press asks held().
   virtual void on_press(Vector2 at) { (void)at; }
   virtual void on_drag(Vector2 at) { (void)at; }
   virtual void on_release(Vector2 at) { (void)at; }
@@ -364,7 +366,7 @@ private:
   static Component& base(Component& c) { return c; }
 
   virtual void attach(Interface* to) { _interface = to; }
-  virtual void place(const Rectangle& box) { _box = box; }
+  virtual void place(const Rectangle& box) { _box = box, _placed = true; }
   /// Choose its look again for the space its parent has for it now.
   void fit_space(Vector2 space);
   virtual void draw_all(Graphics& g);
@@ -413,8 +415,9 @@ private:
 
   // As of the last refresh and the last time it was laid out.
   bool _shown = true, _enabled = true, _hovered = false;
+  bool _placed = false; ///< it has had a place since it was made
   Color _background_now = colors::clear, _border_now = colors::clear;
-  double _solid_now = 1;
+  double _solid_now = 1, _rounded_now = 0;
   Vector2 _nudge_now;
   Rectangle _box;
   // What fit_width and fit_height last said. Laying out asks the same thing more than once.

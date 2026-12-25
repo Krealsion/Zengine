@@ -159,6 +159,14 @@ private:
   }
   void emit(Shader::Op op, int slot = 0, double value = 0) { _out.push_back({op, slot, value}); }
 
+  /// One formula inside another, or one sign before another. Each is a call here, and there is an end to those.
+  struct Deeper {
+    int& deep;
+    explicit Deeper(int& d) : deep(++d) {}
+    ~Deeper() { --deep; }
+  };
+  bool too_deep() { return _deep > 200 && !fail("its brackets go too deep"); }
+
   bool sum() {
     if (!product()) return false;
     for (;;) {
@@ -188,7 +196,8 @@ private:
     }
   }
   bool power() {
-    if (!unary()) return false;
+    const Deeper here(_deep);
+    if (too_deep() || !unary()) return false;
     if (see('^')) {
       if (!power()) return false;
       emit(Shader::Op::Pow);
@@ -196,6 +205,8 @@ private:
     return true;
   }
   bool unary() {
+    const Deeper here(_deep);
+    if (too_deep()) return false;
     if (see('-')) {
       if (!unary()) return false;
       emit(Shader::Op::Neg);
@@ -216,7 +227,7 @@ private:
       std::size_t used = 0;
       double v = 0;
       try {
-        v = std::stod(std::string(_s.substr(_at)), &used);
+        v = std::stod(std::string(_s.substr(_at, 64)), &used);
       } catch (...) {
         return fail("a number cannot be read");
       }
@@ -257,6 +268,7 @@ private:
   std::vector<Shader::Step>& _out;
   bool& _moves;
   std::string* _problem = nullptr;
+  int _deep = 0;
 };
 
 std::string_view trimmed(std::string_view s) {
@@ -273,6 +285,7 @@ std::shared_ptr<const Shader> Shader::compile(std::string_view source, std::stri
   std::map<std::string, int, std::less<>> names;
   for (int i = 0; i < given_count; ++i) names[given[i]] = i;
   int count = 0;
+  if (source.size() > 65536) return *problem = "a shader is at most 65536 letters", nullptr;
   std::size_t from = 0;
   while (from <= source.size()) {
     std::size_t end = source.find_first_of(";\n", from);

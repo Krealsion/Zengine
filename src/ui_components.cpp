@@ -8,6 +8,12 @@ namespace zen {
 namespace {
 /// Move `value` toward 1 or 0, getting there in about an eighth of a second.
 void fade(double& value, bool on, double dt) { value = approach(value, on ? 1 : 0, dt * 8); }
+/// A place in words that may have changed since: within them, and past the character it is in the
+/// middle of. So a caret after ":)" stands after the smile that was put there for it.
+std::size_t whole_place(std::string_view words, std::size_t at) {
+  while (at < words.size() && (std::uint8_t(words[at]) & 0xC0) == 0x80) ++at;
+  return std::min(at, words.size());
+}
 } // namespace
 
 // ---- text ----
@@ -17,7 +23,7 @@ void Text::refresh() {
   if (!shown()) return;
   _now = _words.get();
   if (!focused()) _from = _to = 0; // what was chosen goes when something else is
-  _from = std::min(_from, _now.size()), _to = std::min(_to, _now.size());
+  _from = whole_place(_now, _from), _to = whole_place(_now, _to);
   _color_now = _colored ? _color.get() : _faint ? theme().faint : theme().text;
 }
 
@@ -184,7 +190,11 @@ void CheckBox::draw(Graphics& g) {
 // ---- slider ----
 
 void Slider::set(double v) {
-  if (_step > 0) v = _low + std::round((v - _low) / _step) * _step;
+  if (_step > 0) {
+    // The last step may lie before the high end. A little over, for one a double says as 2.99999.
+    const double last = std::floor((_high - _low) / _step + 1e-9);
+    v = _low + std::min(std::round((v - _low) / _step), last) * _step;
+  }
   v = std::clamp(v, _low, _high);
   if (v == _get()) return;
   _set(v);
@@ -343,12 +353,12 @@ void TextBox::type(std::string_view words) {
 
 void TextBox::changed() {
   if (_on_change) _on_change();
-  stay_inside(); // it may have made the words shorter
+  stay_inside(); // it may have changed the words
 }
 
 void TextBox::stay_inside() {
-  _caret = std::min(_caret, _text->size());
-  _anchor = std::min(_anchor, _text->size());
+  _caret = whole_place(*_text, _caret);
+  _anchor = whole_place(*_text, _anchor);
 }
 
 void TextBox::update(double dt) {
@@ -475,14 +485,28 @@ double DropDown::fit_width(double) {
 }
 double DropDown::fit_height(double) { return font()->line_height(theme().text_size); }
 double DropDown::row_height() const { return std::round(font()->line_height(theme().text_size) + 12); }
-int DropDown::shown_rows() const { return std::min(8, int(_now.size())); }
+
+DropDown::Room DropDown::room() const {
+  const int most = std::min(8, int(_now.size()));
+  const double under = (ui() ? ui()->size().y : 1e9) - box().bottom() - 4, over = box().y - 4;
+  const auto fit = [&](double room) { return int(std::floor((room - 8) / row_height())); };
+  const bool below = fit(under) >= most || (fit(over) < most && under >= over);
+  return {below, std::min(most, std::max(1, fit(below ? under : over)))};
+}
+
+int DropDown::shown_rows() const { return room().rows; }
+
+void DropDown::go_to(int row) {
+  const int shown = shown_rows();
+  _first = std::clamp(row - std::min(3, shown / 2), 0, std::max(0, int(_now.size()) - shown));
+}
 
 Rectangle DropDown::popup() const {
   if (!_open || _now.empty()) return {};
-  const double tall = row_height() * shown_rows() + 8;
+  const Room r = room();
+  const double tall = row_height() * r.rows + 8;
   const Rectangle& b = box();
-  const bool below = b.bottom() + 4 + tall <= (ui() ? ui()->size().y : 1e9) || b.y - 4 - tall < 0;
-  return {b.x, below ? b.bottom() + 4 : b.y - 4 - tall, b.width, tall};
+  return {b.x, r.below ? b.bottom() + 4 : b.y - 4 - tall, b.width, tall};
 }
 
 int DropDown::row_at(Vector2 at) const {
@@ -506,7 +530,7 @@ void DropDown::on_press(Vector2 at) {
     _opened_now = !_open;
     _open = !_open;
     _over = _get();
-    _first = std::clamp(_over - 3, 0, std::max(0, int(_now.size()) - shown_rows()));
+    go_to(_over);
   }
 }
 
@@ -536,7 +560,7 @@ bool DropDown::on_keys(const Input& input) {
     if (!enter) return false;
     _open = true;
     _over = std::max(0, _get());
-    _first = std::clamp(_over - 3, 0, std::max(0, int(_now.size()) - shown_rows()));
+    go_to(_over);
     return true;
   }
   const int by = int(input.repeated(Key::Down)) - int(input.repeated(Key::Up));
@@ -565,6 +589,8 @@ void DropDown::draw(Graphics& g) {
 void DropDown::draw_popup(Graphics& g) {
   const Theme& t = theme();
   const Rectangle p = popup();
+  // The box may have moved since the list was read, and more rows may fit where it is now.
+  _first = std::clamp(_first, 0, std::max(0, int(_now.size()) - shown_rows()));
   g.fill_shadow(p.moved({0, 5}), colors::black.faded(0.4), 18, t.rounded);
   g.fill_rectangle(p, t.panel, t.rounded * 0.75);
   g.draw_rectangle(p, t.line, 1, t.rounded * 0.75);
@@ -596,6 +622,7 @@ public:
 
 protected:
   bool covers() const override { return true; }
+  bool takes_focus() const override { return true; }
   Cursor cursor(Vector2) const override { return Cursor::Hand; }
   void refresh() override {
     Component::refresh();

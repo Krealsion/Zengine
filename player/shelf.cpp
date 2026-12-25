@@ -1,6 +1,7 @@
 #include "shelf.hpp"
 
 #include <zengine/assets.hpp>
+#include <zengine/words.hpp>
 #include <zengine/kept.hpp>
 
 #include <format>
@@ -36,7 +37,7 @@ std::string unspelled(const std::string& name) {
       out += name[i];
     }
   }
-  return out;
+  return detail::whole_text(out); // a file somebody else put there may say anything
 }
 
 /// The bytes of what is kept in a file, or none when it is not whole.
@@ -47,37 +48,49 @@ loom::Bytes read(const std::filesystem::path& file) {
 }
 } // namespace
 
-void Shelf::write(const std::string& name, const loom::Bytes& bytes, loom::Mail& mail) {
+std::string Shelf::write(const std::string& name, const loom::Bytes& bytes) {
   const auto kept = Kept::from_bytes(as_text(bytes));
-  if (!kept || _folder.empty()) return;
+  if (!kept || _folder.empty()) return {};
   std::error_code ignored;
   std::filesystem::create_directories(_folder, ignored);
   // Written beside the old one and put in its place whole, so that losing power in the middle
   // loses the new save and not both.
   const std::filesystem::path file = _folder / name;
+  const std::string text = kept->to_text();
+  if (_most > 0) {
+    std::uintmax_t all = text.size() + 4096, n = 0; // a file costs room, also with little in it
+    for (std::filesystem::directory_iterator it(_folder, ignored), end; !ignored && it != end; it.increment(ignored))
+      if (std::error_code gone; it->path() != file) ++n, all += it->file_size(gone) + 4096;
+    if (all > _most || n > 1000) {
+      _refused = std::format("what it wanted kept was not: it may keep {} MB in all, in 1000 files at most", _most >> 20);
+      return {};
+    }
+  }
   std::filesystem::path beside = file;
   beside += ".new";
   bool written = false;
   {
     std::ofstream out(beside, std::ios::binary);
-    out << kept->to_text();
+    out << text;
     out.flush();
     written = bool(out);
   }
   std::error_code failed;
   if (written) std::filesystem::rename(beside, file, failed);
-  if (!written || failed)
-    mail.send_to_role(role::conductor, msg::Note{"The game could not be saved to " + utf8(file) + ".", true});
+  return !written || failed ? "The game could not be saved to " + utf8(file) + "." : std::string{};
 }
+
+std::string Shelf::keep(const msg::Save& m) {
+  return m.slot.empty() ? "A save without a name was not kept." : write(spelled(m.slot) + ending, m.kept);
+}
+std::string Shelf::keep(const msg::Remember& m) { return write(memory, m.kept); }
 
 void Shelf::on(const msg::Save& m, loom::Mail& mail) {
-  if (m.slot.empty())
-    mail.send_to_role(role::conductor, msg::Note{"A save without a name was not kept.", true});
-  else
-    write(spelled(m.slot) + ending, m.kept, mail);
+  if (std::string why = keep(m); !why.empty()) mail.send_to_role(role::conductor, msg::Note{std::move(why), true});
 }
-
-void Shelf::on(const msg::Remember& m, loom::Mail& mail) { write(memory, m.kept, mail); }
+void Shelf::on(const msg::Remember& m, loom::Mail& mail) {
+  if (std::string why = keep(m); !why.empty()) mail.send_to_role(role::conductor, msg::Note{std::move(why), true});
+}
 
 void Shelf::on(const msg::DropSave& m, loom::Mail&) {
   if (_folder.empty() || m.slot.empty()) return;

@@ -27,10 +27,12 @@ std::string in_short(double number) {
                                         : std::format("{:.1f}", tenths);
   }
   if (size < 1e6) return with_commas(std::int64_t(number));
-  const int step = int(std::log10(size) / 3);
+  int step = int(std::log10(size) / 3);
+  if (size < std::pow(1000.0, step)) --step; // so little below that its logarithm is the same
   if (step >= int(std::size(names))) return std::format("{:.2e}", number);
-  // Rounded down: a counter should not say it reached a million before it has.
-  const double part = std::floor(number / std::pow(1000.0, step) * 100) / 100;
+  // Rounded down: a counter should not say it reached a million before it has. By one division, as
+  // 1.15 times 100 comes to less than 115.
+  const double part = std::floor(number / (std::pow(1000.0, step) / 100)) / 100;
   return std::format("{:.2f}{}", part, names[step]);
 }
 
@@ -66,6 +68,22 @@ std::size_t character_after(std::string_view text, std::size_t at) {
   if (at >= text.size()) return text.size();
   next_character(text, at);
   return at;
+}
+
+std::string detail::whole_text(std::string_view words) {
+  std::string out;
+  out.reserve(words.size());
+  for (std::size_t at = 0; at < words.size();) {
+    const std::size_t from = at;
+    const char32_t c = next_character(words, at);
+    const std::size_t bytes = at - from;
+    // Read, and yet no text: a short letter said the long way, half of a pair, or past the last.
+    const bool wrong = (bytes == 3 && c < 0x800) || (bytes == 4 && (c < 0x10000 || c > 0x10FFFF)) ||
+                       (c >= 0xD800 && c < 0xE000) || (bytes == 1 && c > 0x7F);
+    if (wrong) at = from + 1, out += "\xef\xbf\xbd";
+    else out += words.substr(from, bytes);
+  }
+  return out;
 }
 
 std::string_view detail::tidy_type_name(std::string_view signature) {

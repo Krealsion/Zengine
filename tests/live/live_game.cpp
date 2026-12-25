@@ -17,6 +17,8 @@ class Counting : public GameState {
 public:
   int steps = 0, count = 0;
   bool said = false;
+  int version = 0; // remembered, so that the test can read which one has run
+  ZEN_REMEMBER(version);
 #if LIVE_VERSION == 1
   ZEN_KEEP(steps, count);
 #else
@@ -25,7 +27,7 @@ public:
 #endif
 
   void update(double) override {
-    ++steps;
+    ++steps, version = LIVE_VERSION;
     count += LIVE_VERSION == 1 ? 1 : -1;
     if (!std::exchange(said, true)) log("version {} at step {}", LIVE_VERSION, steps);
     if (LIVE_VERSION == 3 && ++_here == 30) exit();

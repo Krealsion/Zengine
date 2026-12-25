@@ -195,7 +195,7 @@ public:
     width(220);
   }
 
-  /// Only multiples of this, counted from the low end.
+  /// Only multiples of this, counted from the low end: from 0 to 10 by 4 it stops at 0, 4 and 8.
   template <class Self> Self& step(this Self& self, double by) { return static_cast<Slider&>(self)._step = by, self; }
   template <class Self> Self& on_change(this Self& self, std::function<void(double)> what) {
     return static_cast<Slider&>(self)._on_change = std::move(what), self;
@@ -302,20 +302,28 @@ protected:
 ///
 /// Rows are made when the list grows and taken out when it shrinks. A row is told its place in
 /// the list and not which thing is there, so it should look the thing up each time, as above.
+///
+/// So there is always one row for each place in the list, in order. A row that is taken out, by
+/// itself or by `clear`, is built again where it was in the next picture, while the list still has
+/// its place: a row whose button erases its thing may call `row.remove()` or leave it, and it is
+/// the last place that goes. What else is added to a Repeat is not a row, and stays until it is
+/// taken out.
 class Repeat : public Layout {
 public:
   Repeat(Live<int> how_many, std::function<void(Layout& row, int index)> build)
       : _how_many(std::move(how_many)), _build(std::move(build)) {}
 
 private:
-  void refresh() override;
+  void fit_rows() override;
+  std::unique_ptr<Component> release(Component& child) override;
   Live<int> _how_many;
   std::function<void(Layout&, int)> _build;
+  std::vector<Component*> _rows; ///< by place; null for one that was taken out since
 };
 
 /// A group of parts under a heading that folds them away: click the heading (a triangle and its
-/// words) to show or hide what is in it. `open` points at a member of the state, which keeps it or
-/// not as it likes.
+/// words) to show or hide what is in it. Tab stops at the heading, and Enter or Space clicks it.
+/// `open` points at a member of the state, which keeps it or not as it likes.
 ///
 ///   auto& keeps = side.add<Fold>("What it keeps", &keeps_open).inside();
 ///   keeps.add<Text>(...);
@@ -370,7 +378,7 @@ private:
   void type(std::string_view words);
   void erase_chosen();
   void changed();
-  /// Keep the caret and the anchor within the words.
+  /// Keep the caret and the anchor within the words, and between two characters.
   void stay_inside();
   void move(std::size_t to, bool choosing);
   std::size_t word_before(std::size_t at) const;
@@ -436,7 +444,16 @@ private:
   void refresh() override;
   void choose(int i);
   double row_height() const;
+  /// Where the open list goes and how many rows of it are seen at once: 8, or as many as there is
+  /// room for on the side with the most of it.
+  struct Room {
+    bool below = true;
+    int rows = 0;
+  };
+  Room room() const;
   int shown_rows() const;
+  /// Have this row among those that are seen.
+  void go_to(int row);
   int row_at(Vector2 at) const;
   Live<Choices> _choices;
   Choices _now;

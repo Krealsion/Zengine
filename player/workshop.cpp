@@ -44,7 +44,7 @@ std::optional<Recipe> Recipe::beside(const fs::path& program) {
 }
 
 Workshop::Workshop(Recipe recipe)
-    : _recipe(std::move(recipe)), _sources(sources()), _assets(assets()) {}
+    : _recipe(std::move(recipe)), _sources(sources()), _assets(_recipe.assets) {}
 
 Workshop::~Workshop() {
   if (_worker.joinable()) _worker.join();
@@ -69,16 +69,6 @@ Workshop::Stamps Workshop::sources() const {
   return out;
 }
 
-Workshop::Stamps Workshop::assets() const {
-  Stamps out;
-  std::error_code bad;
-  if (_recipe.assets.empty()) return out;
-  for (auto e = fs::recursive_directory_iterator(_recipe.assets, bad); !bad && e != fs::end(e); e.increment(bad)) {
-    if (e->is_regular_file(bad)) out[e->path()] = e->last_write_time(bad);
-  }
-  return out;
-}
-
 void Workshop::look() {
   const auto now = std::chrono::steady_clock::now();
   if (now - _looked < std::chrono::milliseconds(250)) return;
@@ -90,10 +80,6 @@ void Workshop::look() {
   if (_again && !_building) {
     _again = false;
     build();
-  }
-  if (Stamps a = assets(); a != _assets) {
-    _assets = std::move(a);
-    _assets_changed = true;
   }
 }
 

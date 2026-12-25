@@ -11,16 +11,19 @@
 //
 // The game runs in its real stage, on a real Loom bus, with stand-ins where the window, the sound
 // and the shelf would be. Keys and clicks go in the way the player's do. It begins with a seed of
-// 1, no saves, nothing remembered and no assets folder, in a window of the size its first state
-// asks for. Nothing closes it: exit() makes over() true, and leave() is called only for a state
-// that another takes the place of or that is popped.
+// 1, no saves, nothing remembered and no assets folder, on the first of January 2026, in a window of
+// the size its first state asks for. Nothing closes it: exit() makes over() true, and leave() is
+// called only for a state that another takes the place of or that is popped.
 
 #include <zengine/stage.hpp>
 
+#include <chrono>
 #include <functional>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zen {
@@ -31,7 +34,7 @@ namespace detail {
 class Audience : public loom::WeaveBase<
                      Audience, msg::Held,
                      loom::Accept<msg::Picture, msg::WindowWish, msg::WindowWays, msg::Copy, msg::PlaySound,
-                                  msg::StopSound, msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::Quit>,
+                                  msg::StopSound, msg::Save, msg::DropSave, msg::Remember, msg::Note, msg::WakeOn, msg::Quit>,
                      loom::Emit<msg::Begin, msg::Step, msg::Recall, msg::Change, msg::Closing>> {
 public:
   void on(const msg::Picture& m, loom::Mail&) { picture = m, ++pictures; }
@@ -44,6 +47,7 @@ public:
   void on(const msg::DropSave& m, loom::Mail&) { saves.erase(m.slot); }
   void on(const msg::Remember& m, loom::Mail&) { remembered = m.kept; }
   void on(const msg::Note& m, loom::Mail&) { notes.push_back(m); }
+  void on(const msg::WakeOn&, loom::Mail&) {} // a rehearsal waits for nothing: it is told when to step
   void on(const msg::Quit&, loom::Mail&) { quit = true; }
 
   msg::Picture picture;
@@ -66,6 +70,14 @@ public:
   void run(double seconds);
   /// Let it run this many updates, sixty to a second.
   void step(int updates = 1);
+  /// What the clock on the wall says from now on, and how far that is ahead of UTC. It stands: a
+  /// test that lets midnight go by says both times. Until told, it is noon on the first of January
+  /// 2026, a Thursday, in UTC.
+  void set_clock(std::chrono::local_time<std::chrono::minutes> here, std::chrono::minutes ahead = {});
+  /// Go on as on another display, or on a machine that is too slow for its own: so many updates to a
+  /// second, where a window makes from 50 to 240, and so many of them for each picture. What the
+  /// player does is seen by the first of those.
+  void display(int updates_a_second, int updates_a_picture = 1);
 
   // ---- the player ----
   // Each of these takes an update or more, so the game has seen it when the call returns.
@@ -74,13 +86,16 @@ public:
   /// Put a key down, and leave it there until release.
   void hold(Key key);
   void release(Key key);
+  /// The keyboard repeats a key that is held, once in each of so many updates.
+  void repeat(Key key, int times = 1);
   /// Words, as the keyboard makes them. They go nowhere, as in a window, unless a text box has the
   /// keyboard or the state's last update asked for `input.typed()`.
   void type(const std::string& words);
   void move_mouse(Vector2 to);
   void click(Vector2 at);
   /// Click the component of the top state whose words are these, or else the first whose words hold
-  /// them. When there is none, the test fails and lists what the screen says.
+  /// them; of several, one that can be seen. When there is none, the test fails and lists what the
+  /// screen says; when it is there and scrolled out of view, the test fails and says so.
   void click(const std::string& words);
   void drag(Vector2 from, Vector2 to);
   /// Turn the wheel where the mouse is, more than 0 for up.
@@ -102,6 +117,8 @@ public:
   int window_ways_said() const { return _audience->ways_heard; }
   /// What the game said when it broke, or nothing.
   const std::string& trouble() const { return _core->trouble(); }
+  /// Nothing moves until the player does something: the top state `rests`, and has settled.
+  bool at_rest() const { return _audience->picture.rests; }
   /// The game ended itself: exit() was called, or no state is left.
   bool over() const { return _audience->quit; }
   /// How many states are on the stack.
@@ -125,7 +142,7 @@ protected:
   RehearsalCore();
   void start(StageCore* core, loom::WeaveId id);
   void swap(StageCore* core, loom::WeaveId id);
-  void send_events(std::vector<msg::InputEvent> events);
+  void send_events(std::vector<msg::InputEvent> events, int updates = 0); ///< 0: as many as a picture has
   template <class M>
   void tell(const M& message) {
     _bus.send(_game, loom::Message(loom::to_value(message), _audience_id));
@@ -136,14 +153,20 @@ protected:
 
 private:
   void listen();
+  /// Add what the clock says, when it is another than the game was last told.
+  void tell_clock(std::vector<msg::InputEvent>& events);
   loom::WeaveId _audience_id, _game;
   Audience* _audience = nullptr;
   StageCore* _core = nullptr;
   std::vector<Mark> _marks;
   std::vector<std::string> _notes;
   std::int64_t _number = 0;
+  using Clock = std::pair<std::int64_t, std::int64_t>; ///< the minute in UTC, and how far ahead here is
+  Clock _clock;
+  std::optional<Clock> _clock_told;
   int _seen = 0;
   double _width = 960, _height = 600;
+  int _a_second = 60, _a_picture = 1;
   Vector2 _mouse;
 };
 

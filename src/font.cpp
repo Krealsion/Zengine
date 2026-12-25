@@ -1,12 +1,12 @@
 #include <zengine/font.hpp>
 #include <zengine/words.hpp>
 
+#include "files.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 
 // The bytes of Basic-Regular.ttf, written into the build by cmake.
@@ -41,9 +41,8 @@ Fallbacks& fallbacks() {
 }
 
 std::shared_ptr<const Font> read_font(const char* path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return nullptr;
-  return Font::from_bytes(std::string(std::istreambuf_iterator<char>(in), {}));
+  auto bytes = detail::file_bytes(path);
+  return bytes ? Font::from_bytes(std::move(*bytes)) : nullptr;
 }
 
 } // namespace
@@ -70,7 +69,9 @@ const Font* Font::holder(char32_t c, std::uint32_t& glyph, char32_t next) const 
     const std::lock_guard<std::mutex> hold(f.lock); // fonts are only ever added, never taken away
     if (!f.machine_read) {
       f.machine_read = true;
-#ifdef _WIN32
+#if defined(__wasm__)
+      (void)&read_font; // the machine has no fonts to show in there
+#elif defined(_WIN32)
       char* root = nullptr;
       std::size_t length = 0;
       const std::string windows = (_dupenv_s(&root, &length, "WINDIR") == 0 && root) ? root : "C:\\Windows";

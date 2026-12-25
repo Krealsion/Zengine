@@ -24,6 +24,9 @@ std::size_t character_before(std::string_view text, std::size_t at);
 std::size_t character_after(std::string_view text, std::size_t at);
 
 namespace detail {
+/// `words` as text a message can carry: each byte that is no UTF-8 becomes U+FFFD. Loom refuses a
+/// whole message for one such byte, and whoever sent it is not told.
+std::string whole_text(std::string_view words);
 std::string_view tidy_type_name(std::string_view signature);
 template <class T>
 std::string_view type_name() {

@@ -186,8 +186,10 @@ private:
   }
 
   void burst(Color c, int many) {
-    for (int i = 0; i < many; ++i)
-      sparks.push_back({ball, random.direction() * random.between(40, 320), random.between(0.4, 1), c});
+    for (int i = 0; i < many; ++i) {
+      const Vector2 way = random.direction(); // on a line of its own: values.md, "Luck"
+      sparks.push_back({ball, way * random.between(40, 320), random.between(0.4, 1), c});
+    }
   }
 
   /// Where the machine wants to go: to where the ball will be, when it comes its way, but never

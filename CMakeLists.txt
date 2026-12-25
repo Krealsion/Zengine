@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has
+if(CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 4.2)
+  message(FATAL_ERROR "On Windows this takes CMake 4.2 or newer, the first that knows Visual Studio 2026, and here is ${CMAKE_VERSION}.")
+endif()
 
 project(zengine VERSION 0.3.0 LANGUAGES CXX)
 
@@ -9,6 +12,17 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug or Release" FORCE)
 endif()
 
+# All of it is linked into libraries too: a game's code, and a program that has the player in one.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+include(cmake/ZengineCompiler.cmake)
+
+# Before Loom: what is in one program is all checked, or none of it.
+include(cmake/ZengineMemory.cmake)
+if(ZENGINE_ASAN)
+  zen_check_memory()
+endif()
+
 # What Zengine stands on.
 include(cmake/ZengineLoom.cmake)
 
@@ -17,7 +31,10 @@ if(MSVC)
   # Not 4100: an update that has no use for `dt` is nothing to be warned of.
   target_compile_options(zengine-warnings INTERFACE /W4 /wd4100 /utf-8 /permissive- /MP)
 else()
-  target_compile_options(zengine-warnings INTERFACE -Wall -Wextra -Wno-unused-parameter)
+  # Not for an update that has no use for `dt`; nor for a look with a few of its parts said, which is how they are
+  # written here; nor for a reference to what is kept for good, which GCC takes for one to something passing.
+  target_compile_options(zengine-warnings INTERFACE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+                         $<$<CXX_COMPILER_ID:GNU>:-Wno-dangling-reference>)
 endif()
 
 # ---- the engine: everything a game is made with, and no window ----
@@ -32,9 +49,9 @@ add_custom_command(OUTPUT "${font_cpp}"
 
 add_library(zengine STATIC
   "${font_cpp}"
-  src/assets.cpp src/bitmap.cpp src/font.cpp src/machine_fonts.cpp src/graphics.cpp src/input.cpp src/kept.cpp
-  src/shade.cpp src/stage.cpp src/ui_components.cpp src/ui_interface.cpp src/ui_layout.cpp
-  src/words.cpp)
+  src/assets.cpp src/bitmap.cpp src/font.cpp src/machine_fonts.cpp src/graphics.cpp src/grid.cpp
+  src/input.cpp src/kept.cpp src/shade.cpp src/stage.cpp src/ui_components.cpp src/ui_interface.cpp src/ui_layout.cpp
+  src/waker.cpp src/words.cpp)
 add_library(zengine::zengine ALIAS zengine)
 target_include_directories(zengine PUBLIC include)
 target_link_libraries(zengine PUBLIC loom::core loom::switchboard PRIVATE zengine-warnings)
@@ -60,8 +77,8 @@ elseif(NOT TARGET SDL3::SDL3)
 endif()
 
 add_library(zengine-player STATIC
-  player/main.cpp player/painter.cpp player/player.cpp player/screen.cpp player/shelf.cpp
-  player/sounder.cpp player/workbench.cpp player/workshop.cpp)
+  player/clock.cpp player/handed.cpp player/main.cpp player/painter.cpp player/player.cpp player/screen.cpp player/shelf.cpp
+  player/sounder.cpp player/watch.cpp player/workbench.cpp player/workshop.cpp)
 target_include_directories(zengine-player PUBLIC player)
 target_link_libraries(zengine-player
   PUBLIC zengine SDL3::SDL3 loom::kernel loom::host-policy PRIVATE zengine-warnings)

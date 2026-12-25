@@ -1,10 +1,22 @@
 #include <zengine/ui/interface.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <typeinfo>
 
 namespace zen {
+
+namespace {
+/// Whether a part is on the screen: shown, and all that is around it as well. What is hidden may be
+/// about something that is gone, so nothing asks it for words.
+bool is_seen(const Component* c) {
+  if (!c) return false;
+  for (; c; c = c->parent())
+    if (!c->shown()) return false;
+  return true;
+}
+} // namespace
 
 void Interface::bury(std::unique_ptr<Component> c) {
   if (!c) return;
@@ -33,8 +45,10 @@ void Interface::focus(Component* c, bool by_keys) {
   _focused = c;
   _by_keys = by_keys;
   if (!c || !by_keys) return;
+  // From the inside out: each shows where the one within it will have brought the part.
+  Rectangle there = c->box().grown(8);
   for (Layout* l = c->parent(); l; l = l->parent()) {
-    if (auto* scroll = dynamic_cast<ScrollView*>(l)) scroll->reveal(c->box().grown(8));
+    if (auto* scroll = dynamic_cast<ScrollView*>(l)) there = scroll->bring(there);
   }
 }
 
@@ -44,6 +58,7 @@ Component* Interface::hit(Component& c, Vector2 where, bool telling) const {
   if (!c._shown) return nullptr;
   auto* layout = dynamic_cast<Layout*>(&c);
   if (layout && (!layout->clips() || c._box.contains(where))) {
+    if (layout->over_all(where)) return &c;
     // The last drawn is on top, so it is asked first.
     for (std::size_t i = layout->_children.size(); i-- > 0;) {
       if (Component* found = hit(*layout->_children[i], where, telling)) return found;
@@ -167,11 +182,14 @@ void Interface::hover(Component* c) {
   for (Component* now = c; now; now = now->_parent) now->_hovered = true;
 }
 
+void Interface::let_go_of_mouse() {
+  hover(nullptr);
+  _held = _telling = nullptr;
+}
+
 void Interface::handle(const Input& raw, Input& left) {
   _buried.clear();
   _mouse = raw.mouse();
-
-  if (_focused && (!_focused->_shown || !_focused->_enabled)) _focused = nullptr;
 
   Component* telling = raw.mouse_over() ? at(_mouse, true) : nullptr;
   while (telling && !telling->_tooltip) telling = telling->_parent;
@@ -263,7 +281,17 @@ void Interface::handle(const Input& raw, Input& left) {
     left.take_keys();
     return;
   }
-  if (Component* c = with_key(raw, _root)) {
+  // What has the keyboard is clicked by these, and an open menu is gone through by the arrows,
+  // before either is a button's own key.
+  static constexpr Key clicks[] = {Key::Enter, Key::PadEnter, Key::Space};
+  static constexpr std::pair<Key, Vector2> ways[] = {{Key::Up, {0, -1}}, {Key::Down, {0, 1}},
+                                                     {Key::Left, {-1, 0}}, {Key::Right, {1, 0}}};
+  const bool in_menu = _open_menu && _focused && _focused->_parent == _open_menu;
+  const bool by_focus = _focused && (_by_keys || in_menu);
+  const auto pressed = [&](Key k) { return raw.pressed(k); };
+  const bool used = (by_focus && std::ranges::any_of(clicks, pressed)) ||
+                    (in_menu && std::ranges::any_of(ways, pressed, [](const auto& way) { return way.first; }));
+  if (Component* c = used ? nullptr : with_key(raw, _root)) {
     left.take(c->_key);
     click(*c);
     return;
@@ -280,16 +308,15 @@ void Interface::handle(const Input& raw, Input& left) {
       focus(all[next], true);
       left.take(Key::Tab);
     }
-  } else if (_focused && (_by_keys || (_open_menu && _focused->_parent == _open_menu))) {
-    for (const auto& [key, way] : {std::pair{Key::Up, Vector2{0, -1}}, {Key::Down, Vector2{0, 1}},
-                                   {Key::Left, Vector2{-1, 0}}, {Key::Right, Vector2{1, 0}}}) {
+  } else if (by_focus) {
+    for (const auto& [key, way] : ways) {
       if (raw.repeated(key)) {
         move_focus(way);
         left.take(key);
         return;
       }
     }
-    for (const Key key : {Key::Enter, Key::PadEnter, Key::Space}) {
+    for (const Key key : clicks) {
       if (raw.pressed(key)) {
         left.take(key);
         click(*_focused);
@@ -303,19 +330,26 @@ void Interface::lay_out(Vector2 size, double dt) {
   _size = size;
   const auto move_on = [dt](auto& self, Component& c) -> void {
     if (!c._shown) return;
-    c.update(dt);
+    if (c._placed) c.update(dt); // it may ask where it is
     if (auto* layout = dynamic_cast<Layout*>(&c)) {
       for (std::size_t i = 0; i < layout->_children.size(); ++i) self(self, *layout->_children[i]);
     }
   };
-  if (_started) move_on(move_on, _root);
+  // What is shown, and which rows there are, is worked out before anything moves on: a part that is
+  // hidden now, or a row that is gone, is asked for nothing more, as what it is about may be gone.
   _root.refresh();
+  // What cannot be seen or used has no keyboard. Asked here, where it is known what is shown now: a
+  // part may be given the keyboard in the same moment as it is shown.
+  if (_focused && (!is_seen(_focused) || !_focused->_enabled)) _focused = nullptr;
+  // Nor is it dragged any more. The rest of that press is nobody's: only a new one takes hold.
+  if (_held && (!is_seen(_held) || !_held->_enabled)) _held = nullptr;
+  if (_started) move_on(move_on, _root);
   _root.fit_space(size); // the root's space is the window's
   if (_root._shown) _root.place({0, 0, size.x, size.y});
 
   // Over everything: a hover card, once the mouse has rested on what has one and while it stays
   // there (none while a menu is open), and the open menu; each kept inside the window.
-  const Component* carded = _open_menu ? nullptr : _hovered;
+  const Component* carded = _open_menu || !is_seen(_hovered) ? nullptr : _hovered;
   while (carded && !carded->_card) carded = carded->_parent;
   if (_card && (carded != _card_of || _held)) {
     _card->remove(), _card = nullptr;
@@ -372,18 +406,31 @@ void Interface::lay_out(Vector2 size, double dt) {
   _clock += dt;
 }
 
+Rectangle Interface::seen_in(const Component& c) const {
+  Rectangle seen{{}, _size};
+  for (const Layout* l = c._parent; l; l = l->_parent)
+    if (l->clips()) seen = seen.common(l->_box);
+  return seen;
+}
+
 void Interface::draw(Graphics& g) {
   const auto letters = g.font(_theme->font);
   _root.draw_all(g);
-  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty())
-    g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+  if (_focused && _by_keys && _focused->_shown && _focused->popup().empty()) {
+    // The ring stands outside the box and is drawn over all, so it is cut off here where a scroll
+    // around the part cuts the part off, with room for the ring itself at the edge.
+    if (const Rectangle seen = seen_in(*_focused); seen.overlaps(_focused->_box)) {
+      const auto only = g.clipped(seen.grown(4));
+      g.draw_rectangle(_focused->_box.grown(3), _theme->accent, 2, _theme->rounded + 3);
+    }
+  }
 
   const auto over = g.layer(1000);
   if (_focused && _focused->_shown && !_focused->popup().empty()) _focused->draw_popup(g);
   if (_open_menu || _card) _over.draw_all(g);
   if (_open_menu || _card) return; // no words over a menu or a card
 
-  if (!_telling || _told_for < 0.45) return;
+  if (!is_seen(_telling) || _told_for < 0.45) return;
   const std::string words = _telling->_tooltip->get();
   if (words.empty()) return;
   const double size = std::round(_theme->text_size * 0.85);
@@ -423,45 +470,68 @@ void Interface::draw_boxes(Graphics& g) const {
   g.draw_text(words, {x + 6, y + 2}, 14, colors::white);
 }
 
-void Interface::keep(Component& c, const std::string& path, Kept* into, const Kept* from) {
-  if (into) {
-    Kept own(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    c.keep(k);
-    if (!own.map()->empty()) (*into)[path] = std::move(own);
-  } else if (const Kept* own = from->find(path)) {
+namespace {
+/// How a part is called among those beside it, in what is kept: by its name, when it has one and is
+/// the first of them that does, and else by its number.
+std::string called(const Layout& in, std::size_t i, int number) {
+  const std::string& name = in.child(i).name();
+  for (std::size_t before = 0; !name.empty() && before < i; ++before)
+    if (in.child(before).name() == name) return std::to_string(number);
+  return name.empty() ? std::to_string(number) : "#" + name;
+}
+} // namespace
+
+void Interface::keep(Component& c, Paths& p) {
+  if (&c == _focused && p.into) p.at = p.path;
+  if (p.from && p.path == p.at && (c.takes_focus() || c.focus_on_click())) p.found = &c;
+  if (p.into) {
+    p.into->inside(p.path, [&](Keeper& k) { c.keep(k); }, false);
+  } else if (const Kept* own = p.from->find(p.path)) {
     Keeper k = Keeper::loading(*own);
     c.keep(k);
+    ++p.placed;
   }
   if (auto* layout = dynamic_cast<Layout*>(&c)) {
-    for (std::size_t i = 0; i < layout->_children.size(); ++i)
-      keep(*layout->_children[i], path + "." + std::to_string(i), into, from);
+    const std::size_t length = p.path.size();
+    for (std::size_t i = 0; i < layout->_children.size(); ++i) {
+      p.path += '.';
+      p.path += p.by_number ? std::to_string(i) : called(*layout, i, layout->number_of(i));
+      keep(*layout->_children[i], p);
+      p.path.resize(length);
+    }
   }
 }
 
-void Interface::keep(Keeper& k) {
-  Kept parts(Kept::Map{});
-  if (k.is_saving()) keep(_root, "root", &parts, nullptr);
-  k("parts", parts);
-  if (!k.is_saving()) keep(_root, "root", nullptr, &parts);
-
-  // Focus is kept as the component's place among those that can have it.
+bool Interface::keep(Keeper& k) {
+  // Who has the keyboard is kept twice: by the way to it, as its scrolls and carets are, and by its
+  // place among those that can have it, which is all that a Zengine from before reads and wrote.
   std::vector<Component*> all;
   collect(_root, all);
+  Paths p;
   std::int64_t place = -1;
   bool by_keys = _by_keys;
   if (k.is_saving()) {
+    k.inside("parts", [&](Keeper& parts) { p.into = &parts, keep(_root, p); });
     const auto found = std::find(all.begin(), all.end(), _focused);
     if (_focused && found != all.end()) place = found - all.begin();
+    k("focus", place);
+    k("by_keys", by_keys);
+    k("at", p.at);
+    return true;
   }
+  Kept parts(Kept::Map{}), at;
+  k("parts", parts);
   k("focus", place);
   k("by_keys", by_keys);
-  if (!k.is_saving()) {
-    _held = nullptr;
-    _focused = place >= 0 && place < std::int64_t(all.size()) ? all[std::size_t(place)] : nullptr;
-    _by_keys = by_keys;
-    _started = true;
-  }
+  k("at", at);
+  p.from = &parts, p.by_number = !at.as_text();
+  if (at.as_text()) p.at = *at.as_text();
+  keep(_root, p);
+  _held = nullptr;
+  _focused = !p.by_number ? p.found : place >= 0 && place < std::int64_t(all.size()) ? all[std::size_t(place)] : nullptr;
+  _by_keys = by_keys;
+  _started = true;
+  return p.placed == parts.map()->size() && (p.by_number || p.at.empty() || p.found);
 }
 
 } // namespace zen

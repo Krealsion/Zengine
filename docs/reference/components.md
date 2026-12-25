@@ -45,13 +45,13 @@ The spots are `TopLeft`, `Top`, `TopRight`, `Left`, `Middle`, `Right`, `BottomLe
 | `enabled_when(when)` | live: while it is false, it and all inside it are faint and cannot be used |
 | `on_click(what)` | the left button went down and up on it, or its key was pressed |
 | `on_double_click(what)` | two clicks within 0.4 seconds, on it or on something in it; each click still does what it does |
-| `key(k)` | that key does what a click does |
+| `key(k)` | that key does what a click does, unless what has the keyboard uses it first, as Enter and Space |
 | `tooltip(words)` | live words, once the mouse has rested on it for 0.45 seconds |
 | `hover_card(build)` | the same with a `Layout` that you fill |
 | `context_menu(items)` | the right button opens a menu of the `MenuItem`s that `items(at)` returns |
 | `on_context(what)` | the right button, told to you instead |
 | `offer_inside(items)` | items added to the menu of any part inside it |
-| `name(n)` | a name for `Layout::find` |
+| `name(n)` | a name for `Layout::find`, and by which it has its scroll and the keyboard again in new code |
 
 The mouse can be on a component that covers what is behind it: one that is clicked, one with a
 background, a pattern, a shader, a hover card or a context menu, and every one a player works.
@@ -115,21 +115,26 @@ end.
 | `CheckBox(words, &yes)` | a `bool`, turned by a click | `on_change` |
 | `Slider(&number, low, high)` | a number, moved by dragging or by the left and right arrows | `step`, `on_change`; a whole number moves by ones |
 | `DropDown(choices, &chosen)` | one of several, chosen by its place (`int`) or its words (`std::string`) | `on_change` |
-| `TextBox(&text)` | one line a person can change | `hint`, `at_most`, `only`, `text_size`, `on_change`, `on_enter`, `select_all` |
+| `TextBox(&text)` | one line a person can change | `hint`, `at_most`, `only("0123456789")`, `text_size`, `on_change`, `on_enter`, `select_all` |
 | `Bar(amount)` | how full something is, from 0 to 1; live | `color`, `upright` |
 | `Image(file)` | a `.png` from the assets, its name live | `tint` |
 | `Canvas(draw)` | what `draw(Graphics&, Rectangle)` draws in its box | |
 | `Space`, `Divider` | empty room; a thin line | |
-| `Repeat(how_many, build)` | a row for each, made by `build(row, i)` as the live number grows | |
+| `Repeat(how_many, build)` | a row for each, made by `build(row, i)` as the live number grows | those of a [`Layout`](#layouts), such as `spacing` |
 | `Fold(title, &open)` | a heading that shows and hides what is added to its `inside()` | |
 | `VirtualList(how_many, row_height, build)` | the same as `Repeat`, with only the rows in view | `overscan`, `on_dropped` |
 
+`on_change` hands your function the new value: a `CheckBox` a `bool`, a `Slider` a `double`, also
+for a whole number, and a `DropDown` the place chosen. A `TextBox` hands nothing to it or to
+`on_enter`.
+
 `Slider` and `DropDown` also take two functions, to get and to set, for a value that is not a
-variable.
+variable. `CheckBox` and `TextBox` take a pointer alone.
 
 An `Image` with neither size given is as large as the picture. Given only a width or only a height
 in pixels, the other follows. It keeps the picture's shape, inside its box when that is another,
-unless it is given both sizes: then the picture is stretched over them.
+unless it is given both sizes: then the picture is stretched over them. When the picture is not
+found, an `Image` without both sizes is not seen at all, and the console says why.
 
 A `VirtualList` belongs in a `ScrollView`, and every row is `row_height` tall. A row is told its
 place in the list, as in a `Repeat`, so look the thing up by its place each time.
@@ -185,7 +190,7 @@ private:
 | `fit_width(widest)`, `fit_height(width)` | how big it wants to be, when it is told no size |
 | `refresh()` | read live values again; call `Component::refresh()` first |
 | `covers()` | true, and a click on it is its own and not the game's |
-| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is |
+| `on_press`, `on_drag`, `on_release`, `on_wheel` | the mouse, with where it is; one hidden, made unusable or covered by another state while `held()` hears no more of that press, `on_release` included |
 | `on_clicked()` | a click, by the mouse or a key |
 | `takes_focus()`, `focus_on_click()`, `on_keys(input)` | the keyboard; return true from `on_keys` to keep the keys from everything else |
 | `takes_words()` | true, and the window hands over typed words while it has the keyboard; read them in `on_keys` from `input.typed()` |

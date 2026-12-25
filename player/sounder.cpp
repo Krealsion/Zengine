@@ -65,6 +65,7 @@ void Sounder::mix(float* out, int frames) {
 }
 
 std::shared_ptr<const Sounder::Samples> Sounder::load(const std::string& file, std::string& why) {
+  if (_files.size() >= 1024 && !_files.contains(file)) _files.clear(); // names of what is not there are kept too
   auto [found, fresh] = _files.try_emplace(file);
   if (!fresh) return found->second;
   const auto bytes = _assets->read(file);
@@ -123,23 +124,21 @@ std::shared_ptr<const Sounder::Samples> Sounder::synthesize(const msg::PlaySound
 }
 
 void Sounder::on(const msg::PlaySound& m, loom::Mail& mail) {
+  if (std::string why = play(m); !why.empty()) mail.send_to_role(role::conductor, msg::Note{std::move(why), true});
+}
+
+std::string Sounder::play(const msg::PlaySound& m) {
   const std::pair<const char*, double> numbers[] = {{"seconds", m.seconds}, {"pitch", m.pitch}, {"volume", m.volume},
                                                     {"side", m.side}, {"from", m.from}, {"to", m.to}};
   for (const auto& [name, number] : numbers) {
     if (std::isfinite(number)) continue;
     const std::string what = m.file.empty() ? std::string("A tone") : "The sound " + m.file;
-    mail.send_to_role(role::conductor, msg::Note{std::format("{} was not played: its {} is {}.", what, name, number), true});
-    return;
+    return std::format("{} was not played: its {} is {}.", what, name, number);
   }
   Voice v;
-  if (m.file.empty()) {
-    v.samples = synthesize(m);
-  } else {
-    std::string why;
-    v.samples = load(m.file, why);
-    if (!why.empty()) mail.send_to_role(role::conductor, msg::Note{why, true});
-  }
-  if (!v.samples || !open()) return;
+  std::string why;
+  v.samples = m.file.empty() ? synthesize(m) : load(m.file, why);
+  if (!v.samples || !open()) return why;
   v.speed = std::clamp(m.pitch, 0.05, 20.0);
   v.loops = m.loops;
   v.channel = m.channel;
@@ -151,6 +150,7 @@ void Sounder::on(const msg::PlaySound& m, loom::Mail& mail) {
   if (_voices.size() >= most_voices) _voices.erase(_voices.begin());
   _voices.push_back(std::move(v));
   SDL_UnlockAudioStream(_stream);
+  return {};
 }
 
 void Sounder::on(const msg::StopSound& m, loom::Mail&) {

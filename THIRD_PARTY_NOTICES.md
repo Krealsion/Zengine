@@ -1,7 +1,14 @@
-# Third-party notices
+# Notices
 
-Zengine is licensed under the AGPL-3.0-only (`LICENSE`). It carries two things others made, each
-under its own licence:
+A game made with Zengine has Zengine and Loom in it. Both are licensed under the AGPL-3.0-only, whose
+whole text is `LICENSE`:
+
+| What | Copyright | Its source |
+|---|---|---|
+| Zengine | Copyright (c) 2026 Joshua DeMoss | https://github.com/Krealsion/Zengine |
+| Loom | Copyright (c) 2026 Joshua DeMoss | https://github.com/Krealsion/Loom |
+
+Zengine carries two things others made, each under its own licence:
 
 | What | Licence | Where it is | Licence text |
 |---|---|---|---|

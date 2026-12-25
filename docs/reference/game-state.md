@@ -32,15 +32,67 @@ played.
 | `theme` | how the state's components look ([themes](components.md#themes)) |
 | `input` | what the player is doing ([input](input.md)) |
 | `random` | the game's luck ([values](values.md#luck)) |
+| `wall_clock` | the day and the time where the player is ([below](#the-clock-on-the-wall)) |
 | `width()`, `height()`, `screen()` | the window's inside, as the game sees it |
 | `time()` | seconds this state has been played |
 | `see_through` | the state below is drawn behind this one |
 | `runs_below` | the state below is updated too, and sees no input |
 | `rests` | nothing here moves by itself |
+| `waker()` | for a thread of the game's own, to ask for an update ([below](#a-thread-of-its-own)) |
 | `log(text, values...)` | writes a line to the workbench and the console, formatted as `std::format` does |
 
 Half a second after the player last did something, a state that `rests` is no longer updated or
-drawn, until the player does something more. A state in which words are being typed does not rest.
+drawn, until the player does something more or a message comes that it hears, but for one update when
+the clock on the wall says another minute. A state in which words are being typed does not rest.
+
+## The clock on the wall
+
+`wall_clock` says what day and what time it is, to the minute:
+
+```cpp
+class Advent : public GameState {
+public:
+  Advent() {
+    root.add<Text>([this] { return std::format("{:%A %H:%M}", wall_clock.here()); });
+    root.add<Text>([this] {
+      using namespace std::chrono;
+      const year_month_day today{floor<days>(wall_clock.here())};
+      const int left = 24 - int(unsigned(today.day()));
+      return today.month() == December && left > 0 ? std::format("{} days to go", left) : "";
+    });
+  }
+};
+```
+
+| Member | What it gives |
+|---|---|
+| `here()` | the time where the player is, as a `std::chrono::local_time` in minutes: `std::chrono::year_month_day` and `weekday` take its days, and `std::format` writes it |
+| `utc()` | the same minute in UTC, as a `std::chrono::sys_time` |
+| `ahead()` | how far `here` is ahead of UTC now, summer time included |
+| `known()` | false in a game that nobody told the time, whose clock then says the first minute of 1970 |
+
+A game is told it, and does not ask: `std::chrono::system_clock::now()` is the clock of whichever
+machine the code runs on, which a run that is done again does not see twice, and in Loom's box there
+is none. `wall_clock` is there in the constructor and in `start()`, and stays the same during an
+update. It can also go back: summer time ends, and people set their clocks. So keep the day that you
+last saw and compare with it, where something is to happen as a day begins; and for time that goes
+by, count `dt`. In a constructor that runs because of new code or a step back, it is what the game
+was last told, and right again from the first update.
+
+It has no seconds and does not say where on Earth it is. That is by intent: a game may be somebody
+else's.
+
+## A thread of its own
+
+What comes from outside, an answer over a network or what another program writes, is waited for on a
+thread the state owns, and that thread touches nothing of the game. It puts what came where the game
+looks, under a lock, and calls `wake()` on a `Waker`, which `waker()` gives and which may be copied.
+The game then takes an update soon, also while it rests, and goes on for the half second a list needs
+to come to rest.
+
+Many calls before that update are one update: look there for all that has come. A window that is put
+away or paused is not updated; the update comes when it goes on, so put a limit on what is gathered
+until then. In a `Rehearsal` nothing waits, and `wake()` does nothing.
 
 ## The stack
 
@@ -90,7 +142,7 @@ what each may be, under `WindowWays`.
 |---|---|---|
 | `from`, `to` | 440, 0 | the pitch at the start and at the end, in hertz; a `to` of 0 stays at `from` |
 | `seconds` | 0.1 | how long |
-| `wave` | `Square` | or `Sine`, `Triangle`, `Saw`, `Noise` |
+| `wave` | `Tone::Wave::Square` | or `Sine`, `Triangle`, `Saw`, `Noise` of `Tone::Wave` |
 | `volume` | 1 | how loud |
 
 Sound stops while the game is paused or its window is hidden. A sound that is told a number that is
@@ -121,7 +173,9 @@ weave that accepts the shape. A message to a role that nobody holds reaches no o
 said of it.
 
 `hear<T>(what)` calls `what` for each message of that shape. Every state on the stack that listens
-hears it, from the top.
+hears it, from the top. `answer(message)`, called in `what` while it runs, goes to whoever sent the
+message that is heard, who needs no role for it and has Loom's word that this is the answer. A
+message is answered once.
 
 `ZEN_GAME(First, Hears<...>, Says<...>)` names every shape heard and said. These lists hold only the
 shapes of the game's own; Zengine's are there already. A shape missing from `Hears` never arrives.

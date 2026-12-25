@@ -90,6 +90,9 @@ protected:
   /// Whether children outside its box can be seen or clicked.
   virtual bool clips() const { return false; }
   virtual void draw_over(Graphics& g) { (void)g; }
+  /// Whether the mouse, at `at`, is on something draw_over has drawn there: then it is this
+  /// layout's, whichever child is under it.
+  virtual bool over_all(Vector2 at) const { return (void)at, false; }
 
   /// A child put exactly at `box`, given that much space for its own ranges first.
   void place_child(Component& c, const Rectangle& box);
@@ -120,6 +123,10 @@ private:
     double natural = 0, thick = 0;
   };
   static Layout& grab(Layout& l) { return l; }
+  friend class Repeat;
+  /// Have the children there should be now. Asked only while it is shown, before they are refreshed:
+  /// the list a hidden one is about may be gone.
+  virtual void fit_rows() {}
 
   std::vector<Component*> flow() const;
   std::vector<double> widths(const std::vector<Component*>& row, double room) const;
@@ -127,7 +134,10 @@ private:
   std::vector<Line> wrapped(const std::vector<Component*>& row, Vector2 room) const;
   double between_lines() const { return _line_spacing >= 0 ? _line_spacing : _spacing; }
   void put(Component& c, Rectangle box);
-  std::unique_ptr<Component> release(Component& child);
+  /// The number by which what child `i` keeps is found again.
+  virtual int number_of(std::size_t i) const { return int(i); }
+  /// Every way out of a layout is through here, but for its own end.
+  virtual std::unique_ptr<Component> release(Component& child);
 
   Way _way = Way::Down;
   int _columns = 1;
@@ -166,14 +176,21 @@ protected:
   bool clips() const override { return true; }
   void place(const Rectangle& box) override;
   void draw_over(Graphics& g) override;
+  bool over_all(Vector2 at) const override { return bar(false).contains(at) || bar(true).contains(at); }
   void keep(Keeper& k) override { k("scrolled", _target), k("shown_at", _offset); }
 
 private:
+  friend class Interface;
   Rectangle bar(bool across) const;
+  /// As reveal; and where that part of the window will be once this has come to rest, as far as it
+  /// is seen then.
+  Rectangle bring(const Rectangle& box);
 
   Vector2 _offset, _target, _content;
   bool _sideways;
-  int _dragging = 0; ///< 1 down, 2 across
+  /// Which bar the mouse has hold of. It may be let go without being told, if it is hidden.
+  bool dragging() const { return _dragging && held(); }
+  int _dragging = 0; ///< 1 down, 2 across, as of the last press
   double _grabbed = 0;
 };
 
@@ -187,7 +204,8 @@ private:
 ///   });
 ///
 /// A row is built when it comes into view and let go when it is well out of it; `on_dropped`
-/// hears which, for whatever was kept for it.
+/// hears which, for whatever was kept for it. A row that is taken out, by itself or by `clear`, is
+/// let go as well, and is built again in the next picture while its place is in view.
 class VirtualList : public Layout {
 public:
   VirtualList(Live<int> how_many, double row_height,
@@ -197,6 +215,10 @@ public:
   }
   /// Rows built beyond those seen, above and below. 4 until told.
   VirtualList& overscan(int rows) { return _overscan = std::max(0, rows), *this; }
+  /// Called with a row's index each time a built row is let go: when it is scrolled well out of
+  /// view, when the list is shorter than its index, and when it was taken out by itself or by
+  /// `clear`. The item may still be there, and its row may be built again. It is called in the next
+  /// picture in which the list is shown, once the row is gone; not when the list itself goes.
   VirtualList& on_dropped(std::function<void(int index)> what) {
     return _dropped = std::move(what), *this;
   }
@@ -207,14 +229,19 @@ public:
   int last_built() const { return _rows.empty() ? -1 : _rows.rbegin()->first; }
 
 protected:
-  void refresh() override;
-  double fit_width(double widest) override { return widest; }
+  /// All the room there is; and where there is no end to it, in a scroll that goes sideways, as wide
+  /// as the widest of the rows built now.
+  double fit_width(double widest) override;
   double fit_height(double width) override;
   void place(const Rectangle& box) override;
 
 private:
+  /// Its row's place in the list, whichever rows are built.
+  int number_of(std::size_t i) const override;
   /// The rows that can be seen now, as far as the last layout knows, and the overscan.
   std::pair<int, int> wanted(int count) const;
+  void fit_rows() override;
+  std::unique_ptr<Component> release(Component& child) override;
 
   Live<int> _how_many;
   double _row;
@@ -222,6 +249,7 @@ private:
   std::function<void(int)> _dropped;
   int _overscan = 4;
   std::map<int, Layout*> _rows;
+  std::vector<int> _let_go; ///< rows taken out that on_dropped has not heard of yet
 };
 
 } // namespace zen

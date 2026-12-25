@@ -2,11 +2,11 @@
 
 ## Summary
 
-The small things a game is made of: points, boxes, colours, time, luck, numbers as words, and values
-that a component reads again every frame. The headers are
+The small things a game is made of: points, boxes, colours, time, luck, numbers as words, values
+that a component reads again every frame, and tiles. The headers are
 [`types.hpp`](../../include/zengine/types.hpp), [`timer.hpp`](../../include/zengine/timer.hpp),
-[`random.hpp`](../../include/zengine/random.hpp), [`words.hpp`](../../include/zengine/words.hpp) and
-[`live.hpp`](../../include/zengine/live.hpp).
+[`random.hpp`](../../include/zengine/random.hpp), [`words.hpp`](../../include/zengine/words.hpp),
+[`live.hpp`](../../include/zengine/live.hpp) and [`grid.hpp`](../../include/zengine/grid.hpp).
 
 All of them are plain values: copy them freely, and read and write the members of the first three.
 
@@ -78,6 +78,26 @@ back in time rolls the same dice again.
 | `direction()`, `inside(box)` | a point 1 long in any direction; a point in the box |
 | `pick(vector)`, `shuffle(vector)` | one of its elements, and it must have one; the vector in another order |
 
+The same seed is the same game on every system only when the draws come in the same order. C++ does
+not say which part of a call or of a sum is worked out first: in
+`Vector2(random.between(0, 9), random.between(0, 9))` Microsoft's compiler draws `y` first, and the
+one that builds a game for Loom's box draws `x`. So draw once in a statement, or in curly brackets,
+which go from the left: `Vector2{random.between(0, 9), random.between(0, 9)}`. Where a
+`std::string` is among what stands in them, Microsoft's compiler does not keep to that. With
+`/w14868` it says where, and at some harmless places too.
+
+A few more things of the standard library go another way on another system, and a game that leans on
+one goes with them:
+
+- `std::unordered_map` and `std::unordered_set` give what is in them in another order. Go through a
+  `std::map`, or look things up and do not go through them.
+- `std::sort` puts what is equal in another order; `std::stable_sort` leaves it as it was.
+- `std::uniform_int_distribution` and its like make other numbers of the same luck, and `std::hash`
+  is another. `random` has what they are for.
+- `std::sin` and its like, and with them `from_angle`, `rotated` and `angle`, may differ in the last
+  digit. Where two machines have to agree to the end, as in a game that both of them work out, round
+  what comes of these, or count in whole numbers.
+
 ## Numbers as words
 
 | Call | What it gives |
@@ -105,6 +125,63 @@ with values in it: `Text("{} of {}", &found, &total)`.
 
 A pointer has to point at something that stays where it is as long as the component does, such as a
 member of the state.
+
+## Tiles
+
+A board of square tiles is a `Grid`, and one of its tiles is a `Cell`: a column and a row, both from
+0. They are in a header of their own, since a game may well have a `Cell` of its own:
+`#include <zengine/grid.hpp>`.
+
+```cpp
+class Maze : public GameState {
+public:
+  Grid board{.cols = 12, .rows = 8, .at = {20, 20}, .tile = 40};
+  Cell mouse, cheese{11, 7};
+  std::vector<bool> walls = std::vector<bool>(std::size_t(board.count()));
+  Timer step{0.2};
+  ZEN_KEEP(mouse, walls, step);
+
+  void start() override { look(); }
+  void update(double dt) override {
+    if (const auto under = board.cell_at(input.mouse()); under && input.clicked()) {
+      walls[board.index(*under)] = !walls[board.index(*under)];
+      look();
+    }
+    if (step.every(dt))
+      if (const auto next = board.downhill(way, mouse)) mouse = *next;
+  }
+  void draw(Graphics& g) override {
+    for (int i = 0; i < board.count(); ++i)
+      g.fill_rectangle(board.box(board.cell(i)).grown(-1),
+                       walls[i] ? colors::brown : colors::dark_gray);
+    g.fill_circle(board.center(cheese), 14, colors::yellow);
+    g.fill_circle(board.center(mouse), 10, colors::white);
+  }
+
+private:
+  std::vector<int> way; // how far each tile is from the cheese: looked up again when a wall changes
+  void look() {
+    way = board.distances_to(cheese, [this](Cell c) { return walls[board.index(c)]; });
+  }
+};
+```
+
+| Call | What it gives |
+|---|---|
+| `cell_at(point)`, `inside(cell)` | the tile under a point, or nothing beside the grid; whether it has that tile |
+| `box(cell)`, `center(cell)` | where a tile is |
+| `count()`, `index(cell)`, `cell(index)` | how many there are; a tile's number, counted row by row, and back, for a list with an entry for each |
+| `distances_to(goal, blocked)` | how many steps each tile is from the goal, by its number; -1 where there is no way |
+| `costs_to(goal, cost)` | the same where one tile is harder to cross than another: 1 is open ground, and less than 1 cannot be walked on |
+| `downhill(distances, from, facing)` | the next step from there to the goal; nothing at the goal, or without a way to it |
+
+One look at the board serves everybody who walks to the same goal, however many they are, so a
+hundred of them cost hardly more than one. Look again when a wall or the goal changes, and not in
+every update: a hundred by a hundred tiles are ten thousand to go through.
+
+Tiles have four neighbours, and nobody walks from corner to corner. Of two steps as good, the one
+that `facing` leads to is taken, so that whoever walks goes straight on where they can; otherwise
+the first of right, down, left and up. It is the same on every system.
 
 ## Closing summary
 

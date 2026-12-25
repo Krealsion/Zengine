@@ -1,9 +1,14 @@
+#include "waker.hpp"
+
 #include <zengine/stage.hpp>
+#include <zengine/words.hpp>
 
 #include <algorithm>
 #include <exception>
 
 namespace zen {
+
+using detail::whole_text;
 
 namespace {
 
@@ -34,7 +39,7 @@ PlainStage::PlainStage(const detail::StateKind& first, Window window) : _core(fi
 }
 PlainStage::~PlainStage() = default;
 loom::Value PlainStage::snapshot() const {
-  return loom::to_value(msg::Held{as_bytes(_core.snapshot())});
+  return detail::held_value(_core.held());
 }
 void PlainStage::revive(const loom::Value& v) {
   _core.revive(as_text(loom::from_value<msg::Held>(v).kept));
@@ -56,7 +61,7 @@ GameState::GameState()
             : stage_now().top()        ? stage_now().top()->theme
                                        : Theme{}),
       _interface(&theme, &stage_now()._assets), root(_interface.root()), input(stage_now()._input),
-      random(stage_now()._random), _stage(stage_now()), _theme_given(theme) {}
+      random(stage_now()._random), wall_clock(stage_now()._wall_clock), _stage(stage_now()), _theme_given(theme) {}
 
 GameState::~GameState() = default;
 
@@ -74,20 +79,27 @@ bool GameState::may_say(const loom::Schema& shape) {
   return false;
 }
 
-void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr}); }
+bool GameState::may_answer(const loom::Schema& shape) {
+  if (_stage._hearing) return true;
+  complain("The game answered with a " + shape.name() + " while it was hearing no message, so there was "
+           "nobody to send it to. Call answer in what `hear` was given.");
+  return false;
+}
+
+void GameState::pop() { _stage._moves.push_back({detail::Going::Replace, this, nullptr, {}}); }
 void GameState::exit() { _stage._over = true; }
 
 GameState& GameState::enter(const detail::StateKind& kind, detail::Going how) {
   std::unique_ptr<GameState> made = _stage.make(kind, &theme);
   GameState& out = *made;
-  _stage._moves.push_back({how, this, std::move(made)});
+  _stage._moves.push_back({how, this, std::move(made), StageCore::remembered_by(out)});
   return out;
 }
 
 void GameState::play(const std::string& file, Playing how) {
   msg::PlaySound m;
-  m.file = file, m.volume = how.volume, m.pitch = how.pitch, m.side = how.side;
-  m.loops = how.loops, m.channel = std::move(how.channel);
+  m.file = whole_text(file), m.volume = how.volume, m.pitch = how.pitch, m.side = how.side;
+  m.loops = how.loops, m.channel = whole_text(how.channel);
   send([m = std::move(m)](loom::Mail& mail) { mail.send_to_role(role::sound, m); });
 }
 
@@ -99,27 +111,30 @@ void GameState::play(const Tone& t) {
 }
 
 void GameState::stop_sound(const std::string& channel) {
-  send([channel](loom::Mail& mail) { mail.send_to_role(role::sound, msg::StopSound{channel}); });
+  send([channel = whole_text(channel)](loom::Mail& mail) { mail.send_to_role(role::sound, msg::StopSound{channel}); });
 }
 
-void GameState::save_game(const std::string& slot) {
+void GameState::save_game(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (slot.empty()) return complain("save_game was given no name, so nothing was saved.");
-  std::string bytes = _stage.kept().to_bytes();
+  std::string bytes = _stage.kept_bytes();
   send([slot, kept = as_bytes(bytes)](loom::Mail& m) {
     m.send_to_role(role::shelf, msg::Save{slot, kept});
   });
   _stage._saves[slot] = std::move(bytes);
 }
 
-bool GameState::load_game(const std::string& slot) {
+bool GameState::load_game(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (!has_save(slot)) return false;
   _stage._to_load = slot;
   return true;
 }
 
-bool GameState::has_save(const std::string& slot) const { return _stage._saves.contains(slot); }
+bool GameState::has_save(const std::string& slot) const { return _stage._saves.contains(whole_text(slot)); }
 
-void GameState::delete_save(const std::string& slot) {
+void GameState::delete_save(const std::string& name) {
+  const std::string slot = whole_text(name);
   if (slot.empty()) return complain("delete_save was given no name, so nothing was deleted.");
   _stage._saves.erase(slot);
   send([slot](loom::Mail& m) { m.send_to_role(role::shelf, msg::DropSave{slot}); });
@@ -133,17 +148,27 @@ std::vector<std::string> GameState::saves() const {
 
 void GameState::note(std::string words) {
   send([words = std::move(words)](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, false});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), false});
   });
 }
 
 void GameState::complain(std::string words) {
   send([words = std::move(words)](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, true});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
   });
 }
 
+Waker GameState::waker() { return _stage.waker(); }
+
 // ---- stage ----
+
+Waker StageCore::waker() {
+  if (!_bell) {
+    _bell = std::make_shared<detail::Bell>();
+    _words.push_back([event = _bell->handle()](loom::Mail& mail) { mail.send_to_role(role::conductor, msg::WakeOn{event}); });
+  }
+  return Waker(_bell);
+}
 
 StageCore::~StageCore() {
   const Entered entered(this);
@@ -176,7 +201,7 @@ void StageCore::guarded(const char* doing, F&& what) {
   }
   _moves.clear();
   _words.push_back([words = _trouble](loom::Mail& m) {
-    m.send_to_role(role::conductor, msg::Note{words, true});
+    m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
   });
 }
 
@@ -204,17 +229,18 @@ void StageCore::begin(const msg::Begin& m) {
   _asset_folder = m.assets;
   _being_made = m.being_made;
   _assets = Assets(detail::path_of(m.assets));
+  if (_handed) _assets.hand(_handed);
   _saves.clear();
   for (const msg::Save& s : m.saves) {
     if (!s.slot.empty()) _saves[s.slot] = as_text(s.kept);
   }
-  if (auto memory = Kept::from_bytes(as_text(m.remembered)); memory && !_begun) {
+  if (auto memory = Kept::from_bytes(as_text(m.remembered)); memory && memory->map() && !_begun) {
     _memory = std::move(*memory);
     _memory_said = as_text(m.remembered);
   }
   _words.push_back([w = _window](loom::Mail& mail) {
     mail.send_to_role(role::screen,
-                      msg::WindowWish{w.title, w.width, w.height, w.scaled, w.resizable, w.pixelated});
+                      msg::WindowWish{whole_text(w.title), w.width, w.height, w.scaled, w.resizable, w.pixelated});
   });
   if (_begun) return;
   _begun = true;
@@ -227,10 +253,25 @@ void StageCore::begin(const msg::Begin& m) {
 }
 
 void StageCore::drop_top(std::vector<std::unique_ptr<GameState>>& gone) {
-  note_remembered();
   _stack.back()->leave();
+  note_remembered(); // with what it did as it left, while it is still there to be asked
   gone.push_back(std::move(_stack.back()));
   _stack.pop_back();
+}
+
+void StageCore::catch_up(const Move& move) {
+  // It was made before the one it follows had left. What was set on it since then holds: the state
+  // that takes over has the last word, and only the rest comes from the one that left.
+  const Kept* now = _memory.find(move.to->_kind->name);
+  if (!now || !now->map()) return;
+  const Kept own = remembered_by(*move.to);
+  Kept fresh(Kept::Map{});
+  for (const auto& [name, value] : *now->map()) {
+    const Kept *is = own.find(name), *was = move.made.find(name);
+    if (is && was && *is == *was) fresh[name] = value;
+  }
+  Keeper k = Keeper::loading(fresh);
+  move.to->_kind->remember(*move.to, k);
 }
 
 void StageCore::settle_moves() {
@@ -255,6 +296,7 @@ void StageCore::settle_moves() {
         top()->covered();
       }
       if (move.to) {
+        catch_up(move);
         _stack.push_back(std::move(move.to));
         top()->start();
       } else if (top() && top() != was_top) {
@@ -293,29 +335,35 @@ void StageCore::apply_load() {
 
 void StageCore::lay_out(double dt) {
   for (std::size_t i = 0; i < _stack.size(); ++i) {
+    if (i + 1 < _stack.size()) _stack[i]->_interface.let_go_of_mouse();
     if (i + 1 == _stack.size() || _stack[i + 1]->see_through) _stack[i]->_interface.lay_out(_size, dt);
   }
 }
 
 void StageCore::step(const msg::Step& m) {
-  if (!_begun) return;
-  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   std::vector<Event> events;
   events.reserve(m.events.size());
-  for (const msg::InputEvent& e : m.events)
-    events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  for (const msg::InputEvent& e : m.events) {
+    // It is no news of the player's, so a game at rest goes on resting.
+    if (Event::Kind(e.kind) == Event::Kind::Clock) _wall_clock.say(e.which, e.x);
+    else events.push_back({Event::Kind(e.kind), e.which, {e.x, e.y}, e.text});
+  }
+  if (!_begun) return;
+  _size = {std::max(1.0, m.width), std::max(1.0, m.height)};
   const double moved_on = m.times > 0 ? m.dt : 0;
   _raw.step(moved_on, events);
   _input.step(moved_on, events);
-  _still = events.empty() ? _still + 1 : 0;
+  const bool woken = _bell && _bell->rung();
+  _still = events.empty() && !woken ? _still + moved_on * double(m.times) : 0;
 
   if (_trouble.empty() && !_stack.empty() && !_over) {
     const auto doing = [&] { return "In " + top()->_kind->name; };
     const std::string in = doing();
     guarded(in.c_str(), [&] {
       for (std::int64_t i = 0; i < std::clamp<std::int64_t>(m.times, 0, 600) && !_stack.empty(); ++i) {
-        if (i) _raw.settle(), _input.settle();
+        if (i) _raw.step(m.dt, {}), _input.step(m.dt, {}); // nothing happened, and time went on
         GameState* const s = top();
+        _input._over = _raw._over; // what covered the game there may be gone, with the mouse at rest
         s->_interface.handle(_raw, _input);
         settle_moves(); // a button may have left this state, whose update would be one too many
         if (_stack.empty()) {
@@ -344,7 +392,7 @@ void StageCore::draw(std::int64_t step) {
   if (_stack.empty() && _trouble.empty()) return;
   Graphics g(_size, &_assets);
   msg::Picture picture;
-  picture.step = step;
+  picture.step = _drawn = step;
   if (_trouble.empty()) {
     const std::string in = "Drawing " + top()->_kind->name;
     guarded(in.c_str(), [&] {
@@ -374,17 +422,18 @@ void StageCore::draw(std::int64_t step) {
     picture.wants_words = ui.wants_words() || _input._typed_asked;
     // Half a second for a button to fade and a list to come to rest. Not while words are typed: the
     // caret blinks.
-    picture.rests = !_trouble.empty() || (s->rests && _still > 30 && !ui.wants_words());
+    picture.rests = !_trouble.empty() || (s->rests && _still > 0.5 && !ui.wants_words());
     // The window's ways, once a state asks one, each time they change.
     if (s->window_ways != _ways_sent) {
       msg::WindowWays ways = s->window_ways;
+      ways.place = whole_text(ways.place), ways.hotkey = whole_text(ways.hotkey);
       s->window_ways.hide = false;
       _ways_sent = s->window_ways;
       _words.push_back([ways = std::move(ways)](loom::Mail& m) { m.send_to_role(role::screen, ways); });
     }
     if (auto copied = ui.take_copied()) {
       _words.push_back([words = std::move(*copied)](loom::Mail& m) {
-        m.send_to_role(role::screen, msg::Copy{words});
+        m.send_to_role(role::screen, msg::Copy{whole_text(words)});
       });
     }
   } else {
@@ -392,9 +441,10 @@ void StageCore::draw(std::int64_t step) {
   }
   for (std::string& words : _assets.complaints()) {
     _words.push_back([words = std::move(words)](loom::Mail& m) {
-      m.send_to_role(role::conductor, msg::Note{words, true});
+      m.send_to_role(role::conductor, msg::Note{whole_text(words), true});
     });
   }
+  _rested = picture.rests;
   _words.push_back([picture = std::move(picture)](loom::Mail& m) {
     m.send_to_role(role::screen, picture);
   });
@@ -417,12 +467,17 @@ void StageCore::draw_trouble(Graphics& g) const {
 
 // ---- what is kept ----
 
+Kept StageCore::remembered_by(GameState& state) {
+  Kept out(Kept::Map{});
+  Keeper k = Keeper::saving(out);
+  state._kind->remember(state, k);
+  return out;
+}
+
 Kept StageCore::memory() const {
   Kept out = _memory;
   for (const auto& s : _stack) {
-    Kept own(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    s->_kind->remember(*s, k);
+    Kept own = remembered_by(*s);
     if (!own.map()->empty()) out[s->_kind->name] = std::move(own);
   }
   return out;
@@ -443,33 +498,43 @@ void StageCore::note_remembered() {
 
 Kept StageCore::kept() const {
   if (_unmade) return *_unmade;
-  Kept out(Kept::Map{});
-  Kept::List states;
+  detail::KeptWriter to;
+  Keeper all(to);
+  write_kept(all);
+  all.close();
+  return to.tree();
+}
+
+std::string StageCore::kept_bytes() const {
+  if (_unmade) return _unmade->to_bytes();
+  detail::KeptWriter to;
+  Keeper all(to);
+  write_kept(all);
+  all.close();
+  return std::string(as_text(to.bytes()));
+}
+
+void StageCore::write_kept(Keeper& to) const {
+  // Straight into bytes: a game in a box is put down after each step it takes.
+  to._to->name(*to._map, "states");
+  to._to->list(_stack.size());
   const GameState* below = nullptr;
   for (const auto& s : _stack) {
-    Kept each(Kept::Map{});
-    each["is"] = s->_kind->name;
-    each["time"] = s->_time;
+    Keeper each(*to._to);
+    each("is", s->_kind->name);
+    each("time", s->_time);
     // Only what making it again would not give it: what the code says of a theme is the code's.
-    if (s->_theme_given != (below ? below->theme : Theme{})) each["begins"] = Keeper::save(s->_theme_given);
-    if (s->theme != s->_theme_made) each["theme"] = Keeper::save(s->theme);
+    if (s->_theme_given != (below ? below->theme : Theme{})) each("begins", s->_theme_given);
+    if (s->theme != s->_theme_made) each("theme", s->theme);
     below = s.get();
-    Kept own(Kept::Map{}), ui(Kept::Map{});
-    Keeper k = Keeper::saving(own);
-    s->_kind->keep(*s, k);
-    s->_kind->remember(*s, k);
-    Keeper u = Keeper::saving(ui);
-    s->_interface.keep(u);
-    each["kept"] = std::move(own);
-    each["ui"] = std::move(ui);
-    states.push_back(std::move(each));
+    each.inside("kept", [&](Keeper& k) { s->_kind->keep(*s, k), s->_kind->remember(*s, k); });
+    each.inside("ui", [&](Keeper& k) { s->_interface.keep(k); });
+    each.close();
   }
-  out["states"] = std::move(states);
-  Keeper k = Keeper::saving(out);
-  k("random", const_cast<Random&>(_random));
-  k("raw", const_cast<Input&>(_raw));
-  k("input", const_cast<Input&>(_input));
-  return out;
+  to("random", _random);
+  to("raw", _raw);
+  to("input", _input);
+  to("clock", _wall_clock);
 }
 
 void StageCore::take_back(const Kept& from, bool input_too) {
@@ -482,15 +547,16 @@ void StageCore::take_back(const Kept& from, bool input_too) {
     std::vector<std::unique_ptr<GameState>> stack;
     Random random;
     Input raw, input;
+    WallClock wall_clock;
     bool done = false;
     ~Before() {
       if (!done) {
         std::swap(stage._stack, stack);
-        stage._random = random, stage._raw = raw, stage._input = input;
+        stage._random = random, stage._raw = raw, stage._input = input, stage._wall_clock = wall_clock;
       }
       while (!stack.empty()) stack.pop_back();
     }
-  } before{*this, std::exchange(_stack, {}), _random, _raw, _input};
+  } before{*this, std::exchange(_stack, {}), _random, _raw, _input, _wall_clock};
   _moves.clear();
   _trouble.clear();
   Keeper k = Keeper::loading(from);
@@ -498,6 +564,7 @@ void StageCore::take_back(const Kept& from, bool input_too) {
   if (input_too) {
     k("raw", _raw);
     k("input", _input);
+    k("clock", _wall_clock); // until the next step says what it is by then
   }
   const Kept* states = from.find("states");
   if (states && states->list()) {
@@ -531,7 +598,13 @@ void StageCore::take_back(const Kept& from, bool input_too) {
       s._interface.lay_out(_size, 0);
       if (const Kept* ui = each.find("ui")) {
         Keeper parts = Keeper::loading(*ui);
-        s._interface.keep(parts);
+        if (!s._interface.keep(parts)) {
+          // The rows of a long list are built where it is scrolled to: one layout moves it there, and
+          // the next has them.
+          s._interface.lay_out(_size, 0), s._interface.lay_out(_size, 0);
+          Keeper again = Keeper::loading(*ui);
+          s._interface.keep(again);
+        }
       }
       s._interface.lay_out(_size, 0);
     }
@@ -543,24 +616,24 @@ void StageCore::take_back(const Kept& from, bool input_too) {
   before.done = true;
 }
 
-void StageCore::become(const char* doing, const Kept& from) {
+void StageCore::become(const char* doing, Kept from) {
   // Until all of it is made, the game is what it was told to be and not what there is of it: code
   // that throws in a constructor is mended, and takes the same game over.
-  _unmade = from;
+  _unmade = std::move(from);
   // Also of states that are not on the stack, which the states kept say nothing of.
-  if (const Kept* memory = from.find("memory"); memory && memory->is_map()) _memory = *memory;
+  if (const Kept* memory = _unmade->find("memory"); memory && memory->is_map()) _memory = *memory;
   guarded(doing, [&] {
-    take_back(from, true);
+    take_back(*_unmade, true);
     _unmade.reset();
   });
 }
 
 void StageCore::recall(std::string_view kept) {
-  const auto from = Kept::from_bytes(kept);
+  auto from = Kept::from_bytes(kept);
   if (!from || !_begun) return;
   _over = false;
   _still = 0;
-  become("Going back", *from);
+  become("Going back", std::move(*from));
 }
 
 void StageCore::change(const std::string& path, std::string_view kept) {
@@ -588,31 +661,59 @@ void StageCore::change(const std::string& path, std::string_view kept) {
   });
 }
 
-std::string StageCore::snapshot() const {
-  Kept out = kept();
-  out["assets"] = _asset_folder;
-  out["width"] = _size.x;
-  out["height"] = _size.y;
-  out["trouble"] = _trouble;
-  if (!out.find("memory")) out["memory"] = memory(); // it is there when the game waits to be made
-  return out.to_bytes();
+loom::Bytes StageCore::held() const {
+  if (_unmade) {
+    Kept out = *_unmade;
+    out["assets"] = _asset_folder;
+    out["width"] = _size.x;
+    out["height"] = _size.y;
+    out["trouble"] = _trouble;
+    if (!out.find("memory")) out["memory"] = memory(); // it is there when the game waits to be made
+    return as_bytes(out.to_bytes());
+  }
+  detail::KeptWriter to(_kept_size + _kept_size / 16);
+  Keeper all(to);
+  write_kept(all);
+  all("assets", _asset_folder);
+  all("width", _size.x);
+  all("height", _size.y);
+  all("trouble", _trouble);
+  const Kept memory_now = memory();
+  all("memory", memory_now);
+  all.close();
+  loom::Bytes out = to.bytes();
+  _kept_size = out.size();
+  return out;
 }
 
 void StageCore::revive(std::string_view bytes) {
-  const auto from = Kept::from_bytes(bytes);
+  auto from = Kept::from_bytes(bytes);
   const Kept* states = from ? from->find("states") : nullptr;
   if (!states || !states->list() || states->list()->empty()) return; // it had not begun
   Keeper k = Keeper::loading(*from);
-  k("assets", _asset_folder);
   k("width", _size.x);
   k("height", _size.y);
-  _assets = Assets(detail::path_of(_asset_folder));
+  if (!_begun) {
+    // New code, made a moment ago and not yet told where the files are: until its Begin comes, they are where they
+    // were. One that has heard its Begin goes on elsewhere, and what it kept may be from another folder.
+    k("assets", _asset_folder);
+    _assets = Assets(detail::path_of(_asset_folder));
+    if (_handed) _assets.hand(_handed);
+  }
   _begun = true;
-  become("Taking the game into its new code", *from);
+  become("Taking the game into its new code", std::move(*from));
 }
 
 void StageCore::assets_changed() {
   _assets.forget();
+  _still = 0;
+}
+
+void StageCore::files(const msg::Files& m) {
+  auto all = std::make_shared<std::map<std::string, std::string>>();
+  for (const msg::File& f : m.files) (*all)[f.name] = as_text(f.bytes);
+  _handed = std::move(all);
+  _assets.hand(_handed);
   _still = 0;
 }
 
@@ -630,6 +731,10 @@ void StageCore::closing() {
 
 void StageCore::hear(const std::type_info& type, const void* message) {
   if (!_trouble.empty()) return;
+  struct Hearing {
+    bool& now;
+    ~Hearing() { now = false; }
+  } until_heard{_hearing = true};
   guarded("Hearing a message", [&] {
     // Every state that listens, from the top, as they stood when it came.
     std::vector<GameState*> all;
@@ -642,6 +747,8 @@ void StageCore::hear(const std::type_info& type, const void* message) {
     settle_moves();
     _still = 0;
   });
+  // Nobody takes a step on a picture that rests. One more, that does not, and it is updated again.
+  if (_rested) draw(_drawn);
 }
 
 void StageCore::speak(loom::Mail& mail) {

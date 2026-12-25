@@ -27,11 +27,12 @@ roles and shapes.
 | Shape | What it says |
 |---|---|
 | `Begin` | the assets folder, the seed, the saves, what is remembered; the first starts the game, and later ones tell it again |
-| `Step` | move on by `times` updates of `dt`, with what the player did since the last, and draw |
+| `Step` | move on by `times` updates of `dt`, with what the player did since the last, and draw. Among what the player did is what [the clock on the wall](game-state.md#the-clock-on-the-wall) says, each time the minute is another; a step of no updates before `Begin` says only that |
 | `Recall` | be as you were when this was kept |
 | `Change` | change one kept value, by its path from the top: `states/0/kept/ball/x` |
 | `ShowBoxes` | draw the edges of every component, or stop |
 | `AssetsChanged` | files in the assets folder changed |
+| `Files` | the files themselves, for a game that can read none, as one in Loom's box; before `Begin`, and again when they changed |
 | `Closing` | the program is about to end |
 
 The same `Step`s given to the same game always end in the same place. Replaying a run is nothing
@@ -48,12 +49,18 @@ more than that.
 | `Save`, `DropSave` | shelf | keep a save under its name; forget one |
 | `Remember` | shelf | what is remembered between runs, which is no save and has no name |
 | `Note` | conductor | a line that was logged, or what went wrong |
+| `WakeOn` | conductor | the event by which a thread of the game's asks for an update |
 | `Quit` | conductor | the game is over |
 
 `Watched` is what the conductor tells the workbench each time the window is drawn, and `Drive` what
 the workbench tells the conductor: `pause`, `play`, `step`, `back`, `goto`, `again` or `boxes`.
 
 Each shape's name on the bus is `zengine.` and its name here, such as `zengine.Step`.
+
+A shape that has been sent stays as it is; what it says differently from then on is its next
+version. `Begin` is at version 2, which added what is remembered, and the rest are at 1. The player
+refuses a game that was built with another version of `Begin`, in words, since it would never begin.
+[`tests/test_messages.cpp`](../../tests/test_messages.cpp) lists what every version has held.
 
 ## The stage
 

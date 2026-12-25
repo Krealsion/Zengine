@@ -1,5 +1,9 @@
 #include <zengine/rehearsal.hpp>
 
+#include <algorithm>
+#include <format>
+#include <limits>
+
 using namespace zen;
 
 namespace {
@@ -133,6 +137,29 @@ public:
   }
 };
 
+/// Its best score is worked out as it is left, and once after it asked to be.
+class Attempt : public GameState {
+public:
+  int score = 0, best = 0, games = 0;
+  ZEN_KEEP(score);
+  ZEN_REMEMBER(best, games);
+  void update(double) override {
+    ++score;
+    if (input.pressed(Key::M)) pop();
+    if (input.pressed(Key::R)) replace<Attempt>().games = games + 1;
+    if (input.pressed(Key::G)) go_to<Attempt>().games = games + 1;
+    if (input.pressed(Key::N)) replace<Attempt>(), games = 50;
+    if (input.pressed(Key::B)) replace<Attempt>().best = 7; // and leave() has another
+  }
+  void leave() override { best = std::max(best, score); }
+};
+class Hall : public GameState {
+public:
+  void update(double) override {
+    if (input.pressed(Key::P)) push<Attempt>();
+  }
+};
+
 /// Reads the words typed for itself, with no component to take them, once it is told to.
 class Typist : public GameState {
 public:
@@ -188,6 +215,23 @@ public:
 };
 
 } // namespace
+
+/// Says the day and the time, and knows since when it runs.
+class Almanac : public GameState {
+public:
+  std::string since, made;
+  int updates = 0;
+  ZEN_KEEP(since, updates);
+  static std::string words(const WallClock& c) { return std::format("{:%F %H:%M} {}", c.here(), c.ahead()); }
+  Almanac() {
+    rests = true;
+    made = wall_clock.known() ? words(wall_clock) : "nobody said";
+    root.add<Text>([this] { return words(wall_clock); });
+  }
+  void start() override { since = words(wall_clock); }
+  void update(double) override { ++updates; }
+  using GameState::wall_clock;
+};
 
 ZEN_TEST("a game starts, draws, and answers a click") {
   Game g;
@@ -480,6 +524,37 @@ ZEN_TEST("what a state that is away remembers outlasts new code, broken or whole
   ZEN_CHECK_SAME(best(other), 100);
 }
 
+ZEN_TEST("what a state remembers as it is left is there for the next of its kind, however it was left") {
+  for (const Key way : {Key::M, Key::R, Key::G}) {
+    Rehearsal<Hall> g;
+    g.press(Key::P);
+    g.step(50);
+    const int score = g.state<Attempt>()->score;
+    g.press(way);
+    if (way == Key::M) g.reload(), g.press(Key::P);
+    g.step(130); // and it is not put back down when it is noted again
+    const Attempt* next = g.state<Attempt>();
+    ZEN_CHECK(next && next->best > score);
+    ZEN_CHECK_SAME(next ? next->games : -1, way == Key::M ? 0 : 1); // as it was told when it was made
+  }
+  Rehearsal<Hall> g;
+  g.press(Key::P);
+  g.press(Key::N);
+  ZEN_CHECK_SAME(g.state<Attempt>()->games, 50); // changed in the same update, after the next was made
+}
+
+ZEN_TEST("what is set on the state that takes over holds over what the old one sets as it leaves") {
+  Rehearsal<Hall> g;
+  g.press(Key::P);
+  g.step(50);
+  ZEN_CHECK(g.state<Attempt>()->score > 7);
+  g.press(Key::B);
+  ZEN_CHECK_SAME(g.state<Attempt>()->best, 7);
+  g.step(130); // it is noted
+  g.press(Key::M);
+  ZEN_CHECK(!g.state<Attempt>());
+}
+
 ZEN_TEST("a save has to have a name") {
   Game g;
   Play& p = *g.state<Play>();
@@ -588,6 +663,90 @@ ZEN_TEST("words are typed, chosen, cut and pasted") {
   ZEN_CHECK(p.at == Vector2(100, 100));
 }
 
+ZEN_TEST("a game is told what the clock on the wall says, before it starts and whenever that is another") {
+  using namespace std::chrono;
+  using namespace std::chrono_literals;
+  Rehearsal<Almanac> game;
+  const Almanac& state = *game.state<Almanac>();
+  ZEN_CHECK_SAME(state.since, std::string("2026-01-01 12:00 0min"));
+  ZEN_CHECK_SAME(state.made, state.since); // its constructor knew as well
+  ZEN_CHECK(weekday(floor<days>(state.wall_clock.here())) == Thursday);
+
+  game.set_clock(local_days(2026y / December / 31) + 23h + 59min, 60min);
+  game.step();
+  ZEN_CHECK(game.sees("2026-12-31 23:59 60min"));
+  ZEN_CHECK(state.wall_clock.utc() == sys_days(2026y / December / 31) + 22h + 59min);
+  game.set_clock(local_days(2027y / January / 1), 60min);
+  game.step();
+  ZEN_CHECK(game.sees("2027-01-01 00:00 60min"));
+  // Summer time begins: an hour is left out, and one minute has gone by.
+  game.set_clock(local_days(2027y / March / 28) + 1h + 59min, 60min);
+  game.step();
+  const auto before = state.wall_clock.utc();
+  game.set_clock(local_days(2027y / March / 28) + 3h, 120min);
+  game.step();
+  ZEN_CHECK(game.sees("2027-03-28 03:00 120min"));
+  ZEN_CHECK(state.wall_clock.utc() - before == 1min);
+  game.set_clock(local_days(2026y / May / 5)); // somebody set it back
+  game.step();
+  ZEN_CHECK(game.sees("2026-05-05 00:00 0min"));
+  ZEN_CHECK_SAME(state.since, std::string("2026-01-01 12:00 0min"));
+}
+
+ZEN_TEST("the clock lets a game rest, and one that rests has the time when it goes on") {
+  using namespace std::chrono;
+  Rehearsal<Almanac> game;
+  game.run(1); // half a second after the last thing the player did
+  ZEN_CHECK(game.at_rest());
+  game.set_clock(local_days(year(2026) / February / 2));
+  game.step();
+  ZEN_CHECK(game.at_rest());
+  ZEN_CHECK(game.sees("2026-02-02 00:00"));
+  game.press(Key::A);
+  ZEN_CHECK(!game.at_rest());
+}
+
+ZEN_TEST("new code knows the time as it is made, and a game taken back has it when it goes on") {
+  using namespace std::chrono;
+  Rehearsal<Almanac> game;
+  const std::string then = game.snapshot();
+  game.set_clock(local_days(year(2026) / July / 4) + hours(8), hours(-7));
+  game.step();
+  game.reload();
+  ZEN_CHECK_SAME(game.state<Almanac>()->made, std::string("2026-07-04 08:00 -420min"));
+  ZEN_CHECK_SAME(game.state<Almanac>()->since, std::string("2026-01-01 12:00 0min"));
+  game.recall(then);
+  ZEN_CHECK_SAME(Almanac::words(game.state<Almanac>()->wall_clock), std::string("2026-01-01 12:00 0min"));
+  game.step();
+  ZEN_CHECK(game.sees("2026-07-04 08:00 -420min"));
+}
+
+ZEN_TEST("a time that cannot be is no news, and none at all is said to be none") {
+  Rehearsal<Almanac> game;
+  const std::string now = Almanac::words(game.state<Almanac>()->wall_clock);
+  const auto say = [&](std::int64_t minute, double ahead) {
+    msg::Step s;
+    s.times = 0;
+    s.events.push_back({std::int64_t(Event::Kind::Clock), minute, ahead, 0, ""});
+    game.hears(s);
+    ZEN_CHECK_SAME(Almanac::words(game.state<Almanac>()->wall_clock), now);
+  };
+  say(std::numeric_limits<std::int64_t>::max(), 0);
+  say(std::numeric_limits<std::int64_t>::min(), 0);
+  say(0, std::numeric_limits<double>::quiet_NaN());
+  say(0, 1e300);
+  ZEN_CHECK_SAME(game.trouble(), std::string());
+
+  // Under a player from before games were told: it begins, and can tell that it was not.
+  loom::Switchboard bus;
+  Stage<Almanac>* stage = nullptr;
+  const loom::WeaveId id = mount_stage<Stage<Almanac>>(bus, role::game, &stage);
+  bus.send(id, loom::Message(loom::to_value(msg::Begin{}), id));
+  bus.drain_until_idle();
+  const auto* state = dynamic_cast<Almanac*>(stage->core().top());
+  ZEN_CHECK(state && !state->wall_clock.known() && state->made == "nobody said");
+}
+
 ZEN_TEST("a window's ways are said only once asked, again as they change, and hide is done once") {
   Game g;
   Play& p = *g.state<Play>();
@@ -640,9 +799,483 @@ ZEN_TEST("a game speaks with other weaves") {
   ZEN_CHECK(!g.notes().empty() && g.notes().back() == "asked 4");
 }
 
+/// Doubles what it is asked, and knows no answer to 13. Its second state hears too.
+class Doubles : public GameState {
+public:
+  Doubles() {
+    hear<Question>([this](const Question& q) {
+      if (q.n != 13) answer(Answer{q.n * 2});
+    });
+  }
+  void update(double) override {
+    if (input.pressed(Key::A)) answer(Answer{1});
+  }
+};
+struct Asker : loom::WeaveBase<Asker, msg::Held, loom::Accept<Answer, msg::Note>, loom::Emit<Question, msg::Step>> {
+  std::vector<std::int64_t> answers;
+  std::vector<std::string> notes;
+  void on(const Answer& a, loom::Mail& mail) {
+    if (mail.answers_ask()) answers.push_back(a.n);
+  }
+  void on(const msg::Note& n, loom::Mail&) { notes.push_back(n.words); }
+};
+
+ZEN_TEST("a game answers whoever asked it, and nobody when nobody did") {
+  loom::Switchboard bus;
+  const auto mount = [&](const char* role, Asker*& raw) {
+    auto weave = std::make_unique<Asker>();
+    raw = weave.get();
+    return bus.register_weave(std::move(weave), loom::emit_default_grant(*raw), std::string(role));
+  };
+  Asker *one = nullptr, *other = nullptr;
+  const loom::WeaveId first = mount(role::conductor, one), second = mount("test.other", other);
+  const loom::WeaveId game = mount_stage<Stage<Doubles, Hears<Question>, Says<Answer>>>(bus, role::game);
+  const auto say = [&](const auto& m, loom::WeaveId from) {
+    bus.send(game, loom::Message(loom::to_value(m), from));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{}, first);
+  say(Question{21}, second), say(Question{4}, first), say(Question{13}, second), say(Question{5}, second);
+  ZEN_CHECK(other->answers == std::vector<std::int64_t>({42, 10}));
+  ZEN_CHECK(one->answers == std::vector<std::int64_t>({8}));
+
+  msg::Step step;
+  step.events.push_back({std::int64_t(Event::Kind::KeyDown), std::int64_t(Key::A), 0, 0, ""});
+  say(step, first); // the player pressed a key, and asked nothing
+  ZEN_CHECK_SAME(one->answers.size(), std::size_t(1));
+  ZEN_CHECK(std::any_of(one->notes.begin(), one->notes.end(), [](const std::string& n) { return n.find("nobody to send it to") != std::string::npos; }));
+}
+
+/// Rests, and shows the last answer it heard.
+class Listens : public GameState {
+public:
+  int heard = 0, updates = 0;
+  Listens() {
+    rests = true;
+    root.add<Text>("Heard {}", &heard);
+    hear<Answer>([this](const Answer& a) { heard = int(a.n); });
+  }
+  void update(double) override { ++updates; }
+};
+
+ZEN_TEST("a game at rest that hears a message says so to the player, who updates it again") {
+  loom::Switchboard bus;
+  auto audience = std::make_unique<detail::Audience>();
+  detail::Audience& player = *audience;
+  const loom::WeaveId id = bus.register_weave(std::move(audience), loom::emit_default_grant(player),
+                                              std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+  Stage<Listens, Hears<Answer>, Says<Question>>* stage = nullptr;
+  const loom::WeaveId game = mount_stage<Stage<Listens, Hears<Answer>, Says<Question>>>(bus, role::game, &stage);
+  const auto say = [&](const auto& m) {
+    bus.send(game, loom::Message(loom::to_value(m), id));
+    bus.drain_until_idle();
+  };
+  say(msg::Begin{});
+  // As a player does it: no step while the picture says that nothing will change.
+  const auto play = [&](int steps) {
+    int taken = 0;
+    for (int i = 0; i < steps && !player.picture.rests; ++i, ++taken) say(msg::Step{.number = i, .dt = 1.0 / 60, .width = 400, .height = 300});
+    return taken;
+  };
+  (void)play(600);
+  ZEN_CHECK(player.picture.rests);
+  const auto shows = [&](const char* words) {
+    for (const Mark& m : read_ink(as_text(player.picture.ink)))
+      if (m.text == words) return true;
+    return false;
+  };
+  ZEN_CHECK(shows("Heard 0"));
+  say(Answer{7});
+  ZEN_CHECK(!player.picture.rests);
+  const int taken = play(600);
+  ZEN_CHECK(taken >= 30 && taken < 60); // for the moment in which a list comes to rest, and then it rests again
+  ZEN_CHECK(player.picture.rests && shows("Heard 7"));
+  const int pictures = player.pictures;
+  (void)play(1), say(Question{1}); // one that it does not hear changes nothing
+  ZEN_CHECK_SAME(player.pictures, pictures);
+}
+
 ZEN_TEST("a value is changed while the game runs") {
   Game g;
   g.change("at/x", 300);
   ZEN_CHECK_SAME(g.state<Play>()->at.x, 300.0);
   ZEN_CHECK_SAME(g.kept("at/x").as_number().value_or(0), 300.0);
+}
+
+ZEN_TEST("what happened in a frame is there in its order, but for what was used up") {
+  using Kind = Event::Kind;
+  Input input;
+  const std::vector<Event> all{{Kind::Typed, 0, {}, "ls"},    {Kind::KeyDown, std::int64_t(Key::Enter), {}, {}}, {Kind::KeyUp, std::int64_t(Key::Enter), {}, {}},
+                               {Kind::Typed, 0, {}, "cd"},    {Kind::MouseDown, 0, {3, 4}, {}},                  {Kind::KeyDown, std::int64_t(Key::Enter), {}, {}}};
+  const auto said = [&] {
+    std::string out;
+    for (const Event& e : input.happened()) out += e.kind == Kind::Typed ? e.text : e.kind == Kind::KeyDown ? "!" : e.kind == Kind::KeyUp ? "^" : "m";
+    return out;
+  };
+  input.step(1.0 / 60, all);
+  ZEN_CHECK_SAME(said(), std::string("ls!^cdm!"));
+  input.take_mouse();
+  ZEN_CHECK_SAME(said(), std::string("ls!^cd!"));
+  input.take(Key::Enter);
+  ZEN_CHECK_SAME(said(), std::string("lscd"));
+  input.take_keys();
+  ZEN_CHECK_SAME(said(), std::string());
+  input.step(1.0 / 60, all), input.settle();
+  ZEN_CHECK_SAME(said(), std::string());
+}
+
+ZEN_TEST("a key that a component used is not repeated to the game while it stays down") {
+  Input input;
+  const auto key = [](Event::Kind kind) { return std::vector<Event>{{kind, std::int64_t(Key::Enter)}}; };
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(input.repeated(Key::Enter));
+  input.take(Key::Enter);
+  input.step(1.0 / 60, key(Event::Kind::KeyAgain));
+  ZEN_CHECK(!input.repeated(Key::Enter)); // it counts as up until it is pressed again
+  input.step(1.0 / 60, key(Event::Kind::KeyDown));
+  ZEN_CHECK(input.repeated(Key::Enter));
+}
+
+namespace {
+/// A button in the middle of a game that looks where the mouse is.
+class Aims : public GameState {
+public:
+  bool asked = false, over = false;
+  int clicks = 0;
+  Aims() {
+    root.add<Button>("Begin").size(fill(), fill()).shown_when([this] { return !asked; })
+        .on_click([this] { asked = true; });
+  }
+  void update(double) override {
+    over = input.mouse_over();
+    clicks += input.clicked();
+  }
+};
+} // namespace
+
+ZEN_TEST("the mouse is over the game again as soon as what covered it is gone, without moving") {
+  Rehearsal<Aims> g;
+  g.move_mouse({100, 100});
+  ZEN_CHECK(!g.state<Aims>()->over);
+  g.click("Begin");
+  g.step();
+  ZEN_CHECK(g.state<Aims>()->over);
+  ZEN_CHECK_SAME(g.state<Aims>()->clicks, 0); // the click that began it is still not the game's
+  g.state<Aims>()->asked = false;
+  g.step(2);
+  ZEN_CHECK(!g.state<Aims>()->over);
+}
+
+namespace {
+class Draws : public GameState {
+public:
+  double held = 0;
+  int doubled = 0;
+  ZEN_KEEP(held, doubled);
+  void update(double) override {
+    if (input.released(Key::Space)) held = input.held_for(Key::Space);
+    doubled += input.double_tapped(Key::Space);
+  }
+};
+} // namespace
+
+ZEN_TEST("a key is held for as many seconds as the game went on, however few pictures it made") {
+  for (const int times : {1, 2, 6}) { // updates for each picture: a slow machine makes more
+    StageCore stage(detail::KindOf<Draws>::it, {});
+    stage.begin({});
+    const auto step = [&](std::optional<Event::Kind> kind = {}) {
+      msg::Step s{.dt = 1.0 / 60, .times = times, .width = 960, .height = 600};
+      if (kind) s.events.push_back({std::int64_t(*kind), std::int64_t(Key::Space)});
+      stage.step(s);
+    };
+    const auto wait = [&](double seconds) {
+      for (int i = 0; i < int(std::lround(seconds * 60)) / times; ++i) step();
+    };
+    step(Event::Kind::KeyDown);
+    wait(1);
+    step(Event::Kind::KeyUp);
+    wait(0.5); // too long for a double tap
+    step(Event::Kind::KeyDown);
+    const auto kept = [&](const char* name) { return stage.kept().at(name)->as_number().value_or(-1); };
+    ZEN_CHECK_NEAR(kept("states/0/kept/held"), 1, 6.5 / 60);
+    ZEN_CHECK_SAME(kept("states/0/kept/doubled"), 0.0);
+  }
+}
+
+namespace {
+/// Another state comes over it by itself, while its button is held or the mouse rests on it.
+class Market : public GameState {
+public:
+  int bought = 0;
+  Component* buy = nullptr;
+  Market() {
+    buy = &root.add<Button>("Buy").tooltip("costs ten").on_click([this] { ++bought; });
+  }
+  void update(double) override {
+    waited = buy->hovered() ? waited + 1 : 0;
+    if (waited == 5) push<News>();
+  }
+
+private:
+  class News : public GameState {
+  public:
+    News() {
+      see_through = true;
+      root.add<Text>("Rain today").pin(Spot::Bottom);
+    }
+    void update(double) override {
+      if (input.pressed(Key::Escape)) pop();
+    }
+  };
+  int waited = 0;
+};
+} // namespace
+
+ZEN_TEST("a button held as another state comes over it is not clicked when that one goes") {
+  Rehearsal<Market> g;
+  const Vector2 on = g.state<Market>()->buy->box().center();
+  g.drag(on, on); // down for eight updates, and let go over the news
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.press(Key::Escape);
+  ZEN_CHECK_SAME(g.states(), 1);
+  g.step();
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 0);
+  g.click("Buy");
+  ZEN_CHECK_SAME(g.state<Market>()->bought, 1);
+}
+
+ZEN_TEST("what a state says of the part under the mouse goes when another state is over it") {
+  Rehearsal<Market> g;
+  g.move_mouse(g.state<Market>()->buy->box().center());
+  g.step(10);
+  ZEN_CHECK_SAME(g.states(), 2);
+  g.run(1);
+  ZEN_CHECK(g.sees("Rain today") && g.sees("Buy") && !g.sees("costs ten"));
+}
+
+namespace {
+class Calm : public GameState {
+public:
+  Calm() {
+    rests = true;
+    root.add<Button>("Buy").size(100, 40).tooltip("costs ten");
+  }
+};
+} // namespace
+
+ZEN_TEST("a state rests half a second after the player did something, however fast the display is") {
+  for (const int a_second : {50, 60, 144, 240}) {
+    loom::Switchboard bus;
+    auto made = std::make_unique<detail::Audience>();
+    detail::Audience& audience = *made;
+    const loom::WeaveId me = bus.register_weave(std::move(made), loom::emit_default_grant(audience),
+                                                std::vector<std::string>{role::conductor, role::screen, role::sound, role::shelf});
+    const loom::WeaveId game = mount_stage<Stage<Calm>>(bus, role::game);
+    const auto tell = [&](const auto& m) {
+      bus.send(game, loom::Message(loom::to_value(m), me));
+      bus.drain_until_idle();
+    };
+    tell(msg::Begin{});
+    int steps = 0;
+    const auto step = [&](std::vector<msg::InputEvent> events = {}) {
+      tell(msg::Step{.dt = 1.0 / a_second, .width = 960, .height = 600, .events = std::move(events)});
+      ++steps;
+    };
+    step({{std::int64_t(Event::Kind::MouseMove), 0, 50, 20, ""}});
+    for (steps = 0; steps < 1000 && !audience.picture.rests;) step();
+    ZEN_CHECK_NEAR(double(steps) / a_second, 0.5, 0.05);
+    bool told = false; // the tooltip of what the mouse was left on is there by then
+    for (const Mark& m : read_ink(as_text(audience.picture.ink))) told |= m.text == "costs ten";
+    ZEN_CHECK(told);
+  }
+}
+
+namespace {
+/// A list longer than its room, with a button below that must not be pressed by mistake.
+class Shelf : public GameState {
+public:
+  std::vector<std::string> did;
+  ScrollView* list = nullptr;
+  Shelf() {
+    list = &root.add<ScrollView>().size(fill(), 100);
+    for (int i = 0; i < 9; ++i) add(*list, "jar " + std::to_string(i)).height(40);
+    add(*list, "last").height(40);
+    add(root, "Empty the shelf").size(fill(), 300);
+    add(root, "last one out").height(40);
+  }
+
+private:
+  Button& add(Layout& to, const std::string& words) {
+    return to.add<Button>(words).on_click([this, words] { did.push_back(words); });
+  }
+};
+} // namespace
+
+ZEN_TEST("a test clicks what a player could, and is told when that is out of view") {
+  Rehearsal<Shelf> g;
+  const auto told = [&](const char* words) {
+    try {
+      g.click(words);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  ZEN_CHECK(told("jar 8").find("out of view") != std::string::npos);
+  ZEN_CHECK(told("last").find("out of view") != std::string::npos); // and not another that holds the word
+  ZEN_CHECK(told("jam").find("Nothing says") != std::string::npos);
+  ZEN_CHECK(g.state<Shelf>()->did.empty());
+  g.click("jar 2"); // its upper half is seen, and its middle is not
+  ZEN_CHECK(g.state<Shelf>()->did == std::vector<std::string>{"jar 2"});
+  g.state<Shelf>()->list->scroll_to_end();
+  g.step(2);
+  g.click("last");
+  ZEN_CHECK_SAME(g.state<Shelf>()->did.back(), std::string("last"));
+}
+
+namespace {
+class Counts : public GameState {
+public:
+  int updates = 0, repeats = 0, pressed = 0;
+  double held = 0, longest = 0;
+  void update(double dt) override {
+    ++updates, longest = std::max(longest, dt);
+    repeats += input.repeated(Key::Right), pressed += input.pressed(Key::Right);
+    if (input.released(Key::Right)) held = input.held_for(Key::Right);
+  }
+};
+} // namespace
+
+ZEN_TEST("a rehearsal repeats a key, and goes as on another display or a machine too slow for its own") {
+  Rehearsal<Counts> g;
+  Counts& c = *g.state<Counts>();
+  g.hold(Key::Right);
+  g.repeat(Key::Right, 3);
+  g.release(Key::Right);
+  ZEN_CHECK_SAME(c.pressed, 1);
+  ZEN_CHECK_SAME(c.repeats, 4); // as it goes down, and three times more
+  ZEN_CHECK_NEAR(c.held, 4.0 / 60, 1e-9);
+
+  // A display of 144 pictures a second: as much time goes by, in more and shorter updates.
+  c.updates = 0, c.longest = 0;
+  g.display(144);
+  g.run(0.5);
+  ZEN_CHECK_SAME(c.updates, 72);
+  ZEN_CHECK_NEAR(c.longest, 1.0 / 144, 1e-12);
+  // A machine that needs the time of three for each: the updates are all made, with fewer pictures.
+  c.updates = 0;
+  g.display(60, 3);
+  g.run(1);
+  ZEN_CHECK_SAME(c.updates, 60);
+  g.step(4); // three with one picture, and one with the next
+  ZEN_CHECK_SAME(c.updates, 64);
+  c.pressed = 0;
+  g.press(Key::Right); // seen by the first of three
+  ZEN_CHECK_SAME(c.pressed, 1);
+  ZEN_CHECK_NEAR(c.held, 3.0 / 60, 1e-9);
+}
+
+namespace {
+/// A hundred names, a box to write in for each, in a list that builds those in view.
+class Names : public GameState {
+public:
+  using GameState::load_game, GameState::save_game;
+  std::vector<std::string> names = std::vector<std::string>(100);
+  ZEN_KEEP(names);
+  Names() {
+    root.add<Text>("Who comes?");
+    list = &root.add<ScrollView>().size(fill(), fill());
+    list->add<VirtualList>([this] { return int(names.size()); }, 40.0, [this](Layout& row, int i) {
+      row.add<TextBox>(&names[std::size_t(i)]).name("name");
+    });
+  }
+  Component* find(const char* what) { return root.find(what); }
+  ScrollView* list = nullptr;
+};
+
+bool newer = false; ///< the code as it stands has one more box, above the others, and one fewer below
+
+class Letter : public GameState {
+public:
+  std::string to, words, sign, subject;
+  ZEN_KEEP(to, words, sign, subject);
+  Letter() {
+    if (newer) root.add<TextBox>(&subject);
+    root.add<TextBox>(&to);
+    root.add<TextBox>(&words).name("words");
+    if (!newer) root.add<TextBox>(&sign).name("sign");
+  }
+  Component* find(const char* what) { return root.find(what); }
+};
+} // namespace
+
+ZEN_TEST("whoever types in a row of a long list goes on in it after new code, a step back and a load") {
+  for (const int first : {0, 1, 7, 30, 85}) { // the first row in view
+    for (const int how : {0, 1, 2}) {
+      Rehearsal<Names> g;
+      g.state<Names>()->list->scroll_to({0, first * 40.0});
+      g.step(60);
+      const int row = first + 6;
+      g.click(Vector2{100, 23.0 + 6 * 40 + 20});
+      g.type("ab");
+      ZEN_CHECK_SAME(g.state<Names>()->names[std::size_t(row)], std::string("ab"));
+      g.press(Key::Left);
+      if (how == 0) g.reload();
+      if (how == 1) g.recall(g.snapshot());
+      if (how == 2) g.state<Names>()->save_game(), g.state<Names>()->load_game(), g.step();
+      g.step(2);
+      g.type("c"); // where the caret was, too
+      ZEN_CHECK_SAME(g.state<Names>()->names[std::size_t(row)], std::string("acb"));
+      ZEN_CHECK_SAME(g.state<Names>()->list->scrolled().y, first * 40.0);
+    }
+  }
+}
+
+ZEN_TEST("a box with a name keeps the keyboard when new code puts another above it, and nobody has that of one that is gone") {
+  newer = false;
+  {
+    Rehearsal<Letter> g;
+    g.click(g.state<Letter>()->find("words")->box().center());
+    g.type("Dear");
+    newer = true;
+    g.reload();
+    g.step();
+    g.type(" Ada");
+    ZEN_CHECK_SAME(g.state<Letter>()->words, std::string("Dear Ada"));
+  }
+  newer = false;
+  {
+    Rehearsal<Letter> g;
+    g.click(g.state<Letter>()->find("sign")->box().center());
+    g.type("Bo");
+    newer = true;
+    g.reload();
+    g.step();
+    g.type("b");
+    const Letter& now = *g.state<Letter>();
+    ZEN_CHECK_SAME(now.to + now.words + now.subject, std::string());
+    ZEN_CHECK_SAME(now.sign, std::string("Bo"));
+  }
+  newer = false;
+}
+
+ZEN_TEST("what a Zengine from before kept of the keyboard and the scrolls is read as it was then") {
+  Rehearsal<Play, Hears<Answer>, Says<Question>> g;
+  g.click(g.state<Play>()->find("name")->box().center());
+  g.move_mouse(g.state<Play>()->find("list")->box().center());
+  g.turn_wheel(-3);
+  // As it was written then: no way to who has the keyboard, and every part by its number.
+  Kept all = *Kept::from_bytes(g.snapshot());
+  Kept::Map& ui = *all.at("states/0/ui")->map();
+  ZEN_CHECK_SAME(ui.back().first, std::string("at"));
+  ui.pop_back();
+  Kept::Map& parts = *all.at("states/0/ui/parts")->map();
+  ZEN_CHECK_SAME(parts.size(), 2u);
+  for (auto& [path, own] : parts) path = path == "root.#name" ? "root.5" : path == "root.#list" ? "root.9" : "?";
+  g.recall(all.to_bytes());
+  g.step();
+  g.type("x");
+  ZEN_CHECK(g.state<Play>()->name.size() == 4);
+  ZEN_CHECK_SAME(dynamic_cast<ScrollView*>(g.state<Play>()->find("list"))->scrolled().y, 180.0);
 }

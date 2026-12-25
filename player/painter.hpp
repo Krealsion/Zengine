@@ -28,6 +28,23 @@ public:
   /// off at `pane`.
   void paint(const std::vector<Mark>& marks, const Placement& view, const Rectangle& pane,
              Assets& assets, bool pixelated);
+  /// What one frame may cost, for a game that is not trusted to be reasonable. Past it, what is left of a frame is
+  /// not drawn, and a picture, a pattern or a shader that is past it is drawn as one that is missing.
+  struct Bounds {
+    double ms = 0;             ///< of time, looked at between marks and letters; 0: no bound at all
+    double times_over = 0;     ///< how often every pixel of its room may be painted
+    std::int64_t pixels = 0;   ///< of the pictures and of the patterns it holds, each
+    std::size_t steps = 0;     ///< of one shader
+  };
+  void hold_to(Bounds bounds) { _bounds = bounds; }
+  /// What is painted while this is so is the program's own, over what it holds to bounds: it is drawn whatever that
+  /// has cost until then, and costs it nothing.
+  void unbounded(bool yes) { _unbounded = yes; }
+  /// Whether the last frame was cut short.
+  bool late() const { return _late; }
+  /// Pixels of the pictures and patterns it holds now.
+  std::int64_t held() const { return _picture_pixels + _made_pixels; }
+
   /// Read pictures again: their files changed.
   void forget_pictures();
   /// What could not be drawn since the last call, and why.
@@ -70,6 +87,14 @@ private:
   template <class ColorAt>
   void middle(const Outline& o, double inset, Vector2 center, SDL_FColor center_color, ColorAt&& c);
 
+  bool out_of_time();
+  /// So many pixels are painted now, of which a frame has only so many.
+  void spend(const Rectangle& where);
+  /// Whether a box that is turned, whose corners these are, is one that nobody could have meant to be seen.
+  bool out_of_reach(const Vector2 (&corners)[4]) const;
+  /// A box that stands upright, with this part of the texture in it, from (u, v) to (u2, v2). An edge far outside of
+  /// where it is seen is brought near: what draws without a graphics card has room made for the whole.
+  void quad(Vector2 from, Vector2 to, float u, float v, float u2, float v2, SDL_FColor c);
   void use(SDL_Texture* texture, bool glow);
   int vertex(Vector2 p, SDL_FColor c, float u, float v);
   int vertex(Vector2 p, SDL_FColor c) { return vertex(p, c, 1.5f, 1.5f); }
@@ -99,6 +124,7 @@ private:
     SDL_Texture* texture = nullptr;
     std::shared_ptr<const Shader> shader; ///< null for a pattern, or a shader that cannot be read
     double drawn_at = -1;                 ///< the time its pixels were worked out for
+    std::int64_t pixels = 0;
     std::uint64_t frame = 0;              ///< the last frame it was drawn in
   };
   std::unordered_map<std::string, Made> _made;
@@ -106,6 +132,12 @@ private:
   std::vector<SDL_Vertex> _vertices;
   std::vector<int> _indices;
   std::size_t _drawn = 0;
+  Bounds _bounds;
+  Uint64 _began = 0;                                ///< this frame, by SDL's clock
+  bool _late = false, _unbounded = false;
+  Rectangle _seen;                                  ///< where the mark that is drawn can be seen
+  double _spent = 0, _may_spend = 0;                ///< pixels of this frame
+  std::int64_t _picture_pixels = 0, _made_pixels = 0; ///< held now
 };
 
 } // namespace zen

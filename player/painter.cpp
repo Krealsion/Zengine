@@ -16,6 +16,7 @@ SDL_FColor lit(Color c, double solid = 1) {
 }
 
 bool upright(const Placement& p) { return p.b == 0 && p.c == 0 && p.a > 0 && p.d > 0; }
+bool level(const Placement& p) { return p.b == 0 && p.c == 0; } ///< upright, or seen in a mirror
 
 } // namespace
 
@@ -37,6 +38,7 @@ Painter::~Painter() {
 void Painter::forget_pictures() {
   for (auto& [name, p] : _pictures) SDL_DestroyTexture(p.texture);
   _pictures.clear();
+  _picture_pixels = _made_pixels = 0;
   for (auto& [key, made] : _made) SDL_DestroyTexture(made.texture);
   _made.clear();
 }
@@ -44,9 +46,15 @@ void Painter::forget_pictures() {
 void Painter::new_frame() {
   _drawn = 0;
   ++_frame;
+  _began = SDL_GetTicksNS(), _late = false, _spent = 0;
+  if (_bounds.ms > 0) { // names cost it nothing, and us room
+    if (_pictures.size() > 1024) forget_pictures();
+    if (_complaints.size() > 64) _complaints.clear();
+  }
   for (auto it = _made.begin(); it != _made.end();) {
     if (_frame - it->second.frame > 120) { // two seconds and more undrawn
       SDL_DestroyTexture(it->second.texture);
+      _made_pixels -= it->second.pixels;
       it = _made.erase(it);
     } else {
       ++it;
@@ -70,6 +78,18 @@ void Painter::empty_atlas() {
   _row = 5;
 }
 
+bool Painter::out_of_time() {
+  if (_unbounded) return false;
+  if (_bounds.ms > 0 && !_late) _late = double(SDL_GetTicksNS() - _began) / 1e6 > _bounds.ms;
+  return _late;
+}
+
+void Painter::spend(const Rectangle& where) {
+  if (_unbounded) return;
+  const Rectangle seen = where.common(_seen);
+  if (_may_spend > 0 && !seen.empty() && (_spent += seen.width * seen.height) > _may_spend) _late = true;
+}
+
 // ---- triangles ----
 
 int Painter::vertex(Vector2 p, SDL_FColor c, float u, float v) {
@@ -83,6 +103,33 @@ int Painter::vertex(Vector2 p, SDL_FColor c, float u, float v) {
 
 void Painter::triangle(int a, int b, int c) {
   _indices.push_back(a), _indices.push_back(b), _indices.push_back(c);
+}
+
+bool Painter::out_of_reach(const Vector2 (&corners)[4]) const {
+  if (_bounds.ms <= 0) return false;
+  for (const Vector2 p : corners)
+    if (std::abs(p.x - _seen.x) > 65536 || std::abs(p.y - _seen.y) > 65536) return true;
+  return false;
+}
+
+void Painter::quad(Vector2 from, Vector2 to, float u, float v, float u2, float v2, SDL_FColor c) {
+  if (from.x > to.x) std::swap(from.x, to.x), std::swap(u, u2);
+  if (from.y > to.y) std::swap(from.y, to.y), std::swap(v, v2);
+  spend({from.x, from.y, to.x - from.x, to.y - from.y});
+  const auto near = [](double& a, double& b, double low, double high, float& t, float& t2) {
+    const double per = (double(t2) - t) / (b - a);
+    if (a < low) t = float(t + (low - a) * per), a = low;
+    if (b > high) t2 = float(t2 - (b - high) * per), b = high;
+  };
+  constexpr double far = 256;
+  const Rectangle room = _seen.grown(far);
+  if (from.x >= room.right() || to.x <= room.left() || from.y >= room.bottom() || to.y <= room.top()) return; // nobody sees it
+  if (from.x < to.x) near(from.x, to.x, room.left(), room.right(), u, u2);
+  if (from.y < to.y) near(from.y, to.y, room.top(), room.bottom(), v, v2);
+  const int first = int(_vertices.size());
+  const float at[4][4] = {{float(from.x), float(from.y), u, v}, {float(to.x), float(from.y), u2, v}, {float(to.x), float(to.y), u2, v2}, {float(from.x), float(to.y), u, v2}};
+  for (const auto& p : at) _vertices.push_back({{p[0], p[1]}, c, {p[2], p[3]}});
+  triangle(first, first + 1, first + 2), triangle(first, first + 2, first + 3);
 }
 
 void Painter::flush() {
@@ -106,8 +153,10 @@ void Painter::use(SDL_Texture* texture, bool glow) {
 void Painter::paint(const std::vector<Mark>& marks, const Placement& view, const Rectangle& pane,
                     Assets& assets, bool pixelated) {
   std::optional<Rectangle> clip = Rectangle{-1, -1, 0, 0};
+  _may_spend = _bounds.times_over * pane.width * pane.height;
   _using = nullptr;
   for (const Mark& m : marks) {
+    if (out_of_time()) break;
     Rectangle wanted = pane;
     if (m.clip) wanted = wanted.common(view.covering(*m.clip));
     if (wanted.empty()) continue;
@@ -120,7 +169,10 @@ void Painter::paint(const std::vector<Mark>& marks, const Placement& view, const
     }
     const Placement at = view.after(m.place);
     const double room = m.thickness + m.soft * 2 + 2;
-    if (!at.covering(m.box.grown(room)).overlaps(wanted)) continue;
+    const Rectangle covers = at.covering(m.box.grown(room));
+    if (!covers.overlaps(wanted)) continue;
+    _seen = wanted;
+    if (m.kind != Mark::Kind::Text) spend(covers); // of letters, each by itself
     if (m.kind != Mark::Kind::Image) use(_atlas, m.glow);
     switch (m.kind) {
     case Mark::Kind::Fill: fill(m, at); break;
@@ -459,7 +511,8 @@ void Painter::text(const Mark& m, const Placement& at, Assets& assets) {
   Vector2 pen = at({m.box.x, m.box.y + font->ascent(m.size)});
   if (straight) pen.y = std::round(pen.y); // on a whole pixel, so that flat strokes are sharp
 
-  for (std::size_t i = 0; i < m.text.size();) {
+  for (std::size_t i = 0, n = 0; i < m.text.size();) {
+    if (++n % 32 == 0 && out_of_time()) return;
     const auto [c, next] = Font::next_two(m.text, i);
     const double step_on = font->advance(c, wanted, next);
     Vector2 at_pen = pen;
@@ -477,6 +530,13 @@ void Painter::text(const Mark& m, const Placement& at, Assets& assets) {
         return at_pen + along * ((g->left + x) * stretch) + down * ((-g->top + y) * stretch);
       };
       const double w = g->width, h = g->height;
+      if (!level(at) && out_of_reach({corner(-1, -1), corner(w + 1, -1), corner(w + 1, h + 1), corner(-1, h + 1)})) return;
+      if (level(at)) {
+        quad(corner(-1, -1), corner(w + 1, h + 1), (g->u - 1) / float(_atlas_size), (g->v - 1) / float(_atlas_size),
+             (g->u + float(w) + 1) / float(_atlas_size), (g->v + float(h) + 1) / float(_atlas_size), color);
+        pen += along * step_on;
+        continue;
+      }
       // The clear pixel around it goes too, for an edge that falls between pixels to fade into.
       const int v = vertex(corner(-1, -1), color, g->u - 1, g->v - 1);
       vertex(corner(w + 1, -1), color, float(g->u + w + 1), g->v - 1);
@@ -495,7 +555,12 @@ void Painter::image(const Mark& m, const Placement& at, Assets& assets, bool pix
   Picture& p = found->second;
   if (fresh) {
     const auto bytes = assets.read(m.text);
-    if (const auto read = bytes ? read_png(*bytes) : std::nullopt) {
+    const auto size = bytes ? png_size(*bytes) : std::nullopt;
+    const std::int64_t pixels = size ? std::int64_t(size->first) * size->second : 0;
+    if (_bounds.pixels > 0 && _picture_pixels + pixels > _bounds.pixels) {
+      _complaints.push_back("The picture " + m.text + " is not drawn: with it there would be more of them than this game may show.");
+    } else if (const auto read = size ? read_png(*bytes) : std::nullopt) {
+      _picture_pixels += pixels;
       p.width = read->width, p.height = read->height;
       p.texture = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
                                     read->width, read->height);
@@ -522,6 +587,8 @@ void Painter::image(const Mark& m, const Placement& at, Assets& assets, bool pix
   const SDL_FColor c = lit(m.color);
   const float l = float(s.left() / p.width), r = float(s.right() / p.width), t = float(s.top() / p.height),
               b = float(s.bottom() / p.height);
+  if (level(at)) return quad(corners[0], corners[2], l, t, r, b, c);
+  if (out_of_reach(corners)) return;
   const float uv[4][2] = {{l, t}, {r, t}, {r, b}, {l, b}};
   const int v = int(_vertices.size());
   for (int i = 0; i < 4; ++i) {
@@ -540,6 +607,8 @@ void Painter::cover(SDL_Texture* texture, const Mark& m, const Placement& at) {
   use(texture, m.glow);
   const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
   const SDL_FColor c = texture == _atlas ? SDL_FColor{1, 0, 0.8f, 0.6f} : SDL_FColor{1, 1, 1, 1};
+  if (level(at) && texture != _atlas) return quad(corners[0], corners[2], 0, 0, 1, 1, c);
+  if (out_of_reach(corners)) return;
   const int v = int(_vertices.size());
   for (int i = 0; i < 4; ++i) {
     vertex(corners[i], c);
@@ -556,9 +625,11 @@ void Painter::pattern(const Mark& m, const Placement& at) {
   const std::string key =
       std::format("p {} {} {} {} {} {} {} {} {} {}", m.text, m.color.red, m.color.green,
                   m.color.blue, m.color.alpha, m.size, m.thickness, m.rounded, w, h);
+  if (_bounds.pixels > 0 && !_made.contains(key) && _made_pixels + std::int64_t(w) * h > _bounds.pixels) return cover(_atlas, m, at);
   Made& made = _made[key];
   made.frame = _frame;
   if (!made.texture) {
+    _made_pixels += made.pixels = std::int64_t(w) * h;
     const auto pixels =
         pattern_pixels({m.text, m.color, m.size, m.thickness}, w, h, scale, m.rounded);
     made.texture =
@@ -583,6 +654,8 @@ void Painter::shade(const Mark& m, const Placement& at) {
   if (!made.texture && made.drawn_at < 0) {
     std::string problem;
     made.shader = Shader::compile(m.text, &problem);
+    if (made.shader && _bounds.steps > 0 && made.shader->steps() > _bounds.steps)
+      made.shader = nullptr, problem = std::format("it is of more than the {} steps this game may ask for", _bounds.steps);
     if (!made.shader) {
       made.drawn_at = 0; // tried once
       _complaints.push_back(std::format("A shader could not be read: {}. It begins \"{}\".", problem,

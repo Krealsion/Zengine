@@ -12,6 +12,15 @@
 #include <iterator>
 #include <stdexcept>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace zen {
 
 namespace fs = std::filesystem;
@@ -20,6 +29,12 @@ using detail::utf8;
 namespace {
 
 constexpr double bench_width = 372;
+#if defined(_WIN32)
+constexpr bool waits_for_the_window = true;
+#else
+constexpr bool waits_for_the_window = false;
+#endif
+constexpr const char* other_zengine = "was built with another Zengine, so it cannot begin here. Build it again.";
 /// How much may be spent on remembering moments.
 constexpr std::size_t most_moments = 256u << 20;
 
@@ -34,10 +49,12 @@ W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Args&&... 
   return raw;
 }
 
-/// Short words that differ when the bytes do (FNV-1a), for telling whether two runs ended alike.
-std::string fingerprint(const loom::Bytes& bytes) {
+/// Short words that differ when what a game keeps does (FNV-1a), for telling whether two runs ended
+/// alike. Where its files are is not of the game: the same run may be done again in another folder.
+std::string fingerprint(Kept game) {
+  if (game.map()) std::erase_if(*game.map(), [](const auto& each) { return each.first == "assets"; });
   std::uint64_t h = 0xcbf29ce484222325ull;
-  for (const std::uint8_t b : bytes) h = (h ^ b) * 0x100000001b3ull;
+  for (const char c : game.to_bytes()) h = (h ^ std::uint8_t(c)) * 0x100000001b3ull;
   return std::format("{:016x}", h);
 }
 
@@ -70,16 +87,60 @@ msg::Step read_step(const Kept& k) {
   return s;
 }
 
+bool lets_go(const msg::InputEvent& e) {
+  using Kind = Event::Kind;
+  return e.kind == std::int64_t(Kind::KeyUp) || e.kind == std::int64_t(Kind::MouseUp) || e.kind == std::int64_t(Kind::Unfocused);
+}
+
 } // namespace
 
+#if defined(_WIN32)
+void Conductor::on(const msg::WakeOn& m, loom::Mail& mail) {
+  if (mail.sender() != game) return;
+  // A copy of our own: the game's goes with its code, when that is replaced.
+  HANDLE copy = nullptr;
+  const HANDLE here = GetCurrentProcess(), given = reinterpret_cast<HANDLE>(std::intptr_t(m.event));
+  if (!given || !DuplicateHandle(here, given, here, &copy, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
+  if (wakes) CloseHandle(reinterpret_cast<HANDLE>(std::intptr_t(wakes)));
+  wakes = std::int64_t(reinterpret_cast<std::intptr_t>(copy));
+}
+bool Conductor::woken() {
+  const HANDLE event = reinterpret_cast<HANDLE>(std::intptr_t(wakes));
+  if (!event || WaitForSingleObject(event, 0) != WAIT_OBJECT_0) return false;
+  ResetEvent(event); // before the update it is for: what comes after this wakes the game again
+  return true;
+}
+Conductor::~Conductor() {
+  if (wakes) CloseHandle(reinterpret_cast<HANDLE>(std::intptr_t(wakes)));
+}
+#else
+void Conductor::on(const msg::WakeOn& m, loom::Mail& mail) {
+  if (mail.sender() != game) return;
+  // A copy of our own: the game's goes with its code, when that is replaced.
+  const int copy = m.event > 0 ? fcntl(int(m.event), F_DUPFD_CLOEXEC, 1) : -1;
+  if (copy < 0) return;
+  if (wakes) close(int(wakes));
+  wakes = copy;
+}
+bool Conductor::woken() {
+  std::uint64_t rung = 0; // read before the update it is for: what comes after this wakes the game again
+  return wakes && read(int(wakes), &rung, sizeof rung) == sizeof rung;
+}
+Conductor::~Conductor() {
+  if (wakes) close(int(wakes));
+}
+#endif
+
 Player::Player(Options options)
-    : _options(std::move(options)), _assets(_options.assets), _wait(_bus) {
-  // The window's messages wake the wait: what the player does, and nothing else, ends a rest.
-  _wait.watch_own([] {
+    : _options(std::move(options)), _assets(_options.assets), _wait(_bus), _clock(_options.clock) {
+  // The window's messages wake the wait, which is what the player does, and so does the game's own
+  // waker. Nothing else ends a rest but the next minute, for which the wait has its end.
+  _wait.watch_own([this] {
     loom::host::WaitSet set;
 #if defined(_WIN32)
     set.messages = true;
 #endif
+    if (_conductor && _conductor->wakes) set.handles.push_back(_conductor->wakes);
     return set;
   });
 
@@ -145,7 +206,17 @@ fs::path Player::copy_of(const Loaded& w) {
   // compiler is free to make the next one.
   fs::create_directories(_running_folder);
   const fs::path to = _running_folder / std::format("{}-{}{}", w.name, ++_copies, utf8(w.file.extension()));
-  fs::copy_file(w.file, to, fs::copy_options::overwrite_existing);
+  // Under its own name once it is known to be whole: nothing was written to the file meanwhile.
+  fs::path part = to;
+  part += ".part";
+  const auto stamp = fs::last_write_time(w.file);
+  fs::copy_file(w.file, part, fs::copy_options::overwrite_existing);
+  if (fs::last_write_time(w.file) != stamp) {
+    std::error_code ignored;
+    fs::remove(part, ignored);
+    throw fs::filesystem_error("it is still being written", w.file, std::make_error_code(std::errc::text_file_busy));
+  }
+  fs::rename(part, to);
   return to;
 }
 
@@ -156,18 +227,25 @@ void Player::load(Loaded& w) {
   const loom::LoadResult r = _kernel->load(w.name, utf8(w.running), w.role);
   if (!r.ok) throw std::runtime_error("The code of " + w.name + " could not be loaded: " + r.error);
   w.id = r.id;
+  if (!can_begin(w)) throw std::runtime_error("The code of " + w.name + " " + other_zengine);
+}
+
+/// Whether a game's code hears the Begin that starts it. One that does not would only stand there.
+bool Player::can_begin(const Loaded& w) const {
+  return w.role != role::game || _kernel->accepts(w.id, msg::Begin::zen_name, msg::Begin::zen_version);
 }
 
 bool Player::renew(Loaded& w) {
   const fs::path before = w.running;
   fs::path fresh;
   try {
+    const auto stamp = fs::last_write_time(w.file); // as it was copied: what is written after that is newer code
+    const auto size = fs::file_size(w.file);
     fresh = copy_of(w);
+    w.stamp = stamp, w.size = size;
   } catch (const fs::filesystem_error&) {
     return false; // still being written: the next look finds it whole
   }
-  w.stamp = fs::last_write_time(w.file);
-  w.size = fs::file_size(w.file);
 
   const double from = now_ms();
   const loom::ReloadResult r = _kernel->reload_from(w.name, utf8(fresh));
@@ -178,19 +256,23 @@ bool Player::renew(Loaded& w) {
     const msg::Held held = is_game ? held_by(_bus, w.id) : msg::Held{};
     _kernel->unload(w.name);
     const loom::LoadResult l = _kernel->load(w.name, utf8(fresh), w.role);
-    if (!l.ok) {
-      say("The new code could not be loaded: " + (l.error.empty() ? r.error : l.error), true);
+    if (l.ok) w.id = l.id;
+    if (!l.ok || !can_begin(w)) {
+      if (l.ok) {
+        _kernel->unload(w.name);
+        say(std::string("The new code ") + other_zengine, true);
+      } else {
+        say("The new code could not be loaded: " + (l.error.empty() ? r.error : l.error), true);
+      }
       const loom::LoadResult old = _kernel->load(w.name, utf8(before), w.role);
       if (!old.ok) throw std::runtime_error("Neither the new code nor the old could be loaded: " + old.error);
       w.id = old.id;
       fresh = before;
-    } else {
-      w.id = l.id;
     }
     if (is_game) {
       _game = _conductor->game = _screen->game.from = w.id;
       begin();
-      tell(_game, msg::Recall{held.kept});
+      recall(held.kept);
     }
   } else if (w.role == role::game) {
     begin(); // it keeps its place, and is told again what it does not carry with it
@@ -227,11 +309,11 @@ void Player::look_for_new_code() {
   }
   if (_workshop->assets_changed()) {
     _assets.forget();
-    _screen->painter().forget_pictures();
+    _screen->forget_pictures();
     _sounder->forget_files();
     _complained.clear();
     tell(_game, msg::AssetsChanged{});
-    _fresh = true;
+    step_game(0); // a picture of another size moves what is around it, also in a game that rests or is paused
   }
   if (_workshop->building()) return;
   for (Loaded& w : _loaded) {
@@ -239,19 +321,23 @@ void Player::look_for_new_code() {
     const auto stamp = fs::last_write_time(w.file, bad);
     const auto size = bad ? 0 : fs::file_size(w.file, bad);
     if (bad || size == 0 || (stamp == w.stamp && size == w.size)) continue;
-    // Seen twice the same before it is taken, so a file still being written is left alone.
-    if (std::exchange(w.changing, true)) w.changing = !renew(w);
+    // Taken once it has stood as it is for a moment. Windows gives nobody a file that is being written; Linux does,
+    // and half of a library is no code.
+    const double now = now_ms();
+    if (!std::exchange(w.changing, true) || stamp != w.next_stamp || size != w.next_size) w.next_stamp = stamp, w.next_size = size, w.next_since = now;
+    else if (now - w.next_since >= 100) w.changing = !renew(w);
   }
 }
 
 void Player::say(const std::string& words, bool trouble) {
-  _status = words;
+  _status = detail::whole_text(words); // the workbench is told it
   _status_bad = trouble;
   _status_until = now_ms() + (trouble ? 8000 : 1600);
   write_down({words, trouble});
 }
 
 void Player::write_down(msg::Note note) {
+  note.words = detail::whole_text(note.words); // and it may quote a file, or a compiler
   std::FILE* to = note.trouble ? stderr : stdout;
   std::fprintf(to, "%s\n", note.words.c_str());
   std::fflush(to);
@@ -262,6 +348,10 @@ void Player::write_down(msg::Note note) {
 
 void Player::complain(const std::string& words) {
   if (_complained.insert(words).second) write_down({words, true});
+}
+
+void Player::say_where_it_ends() {
+  write_down({std::format("The run ends at step {}, in state {}", _step, fingerprint(now())), false});
 }
 
 Kept Player::now() {
@@ -286,6 +376,12 @@ void Player::begin() {
     }
     if (const Kept* remembered = _recording.find("remembered")) m.remembered = as_bytes(remembered->to_bytes());
   }
+  // What the clock says comes before it, for the first state's start() to know.
+  msg::Step first;
+  first.number = _step, first.dt = _dt, first.times = 0;
+  first.width = _screen->game.size.x, first.height = _screen->game.size.y;
+  if (_options.replay.empty()) _clock.again(), _clock.tell(first.events, _played);
+  else if (const Kept* said = _recording.find("clock")) first.events = read_step(*said).events;
   if (!_recording.find("steps")) {
     _recording["seed"] = _seed;
     Kept::List saves;
@@ -293,9 +389,16 @@ void Player::begin() {
       saves.push_back(Kept(Kept::List{Kept(s.slot), Kept::from_bytes(as_text(s.kept)).value_or(Kept{})}));
     _recording["saves"] = Kept(std::move(saves));
     if (auto remembered = Kept::from_bytes(as_text(m.remembered))) _recording["remembered"] = std::move(*remembered);
+    _recording["clock"] = write_step(first);
     _recording["steps"] = Kept(Kept::List{});
   }
+  if (!first.events.empty()) tell(_game, first);
   tell(_game, m);
+}
+
+void Player::recall(const loom::Bytes& kept) {
+  tell(_game, msg::Recall{kept});
+  _clock.again();
 }
 
 void Player::step_game(int times) {
@@ -314,11 +417,16 @@ void Player::step_game(int times) {
       _fresh = false;
     }
     s.events.insert(s.events.end(), _screen->game.events.begin(), _screen->game.events.end());
-    if (times > 0) _screen->game.events.clear();
+    if (times > 0) _screen->game.events.clear(), _clock.tell(s.events, _played);
     else s.events.clear();
   }
   if (times > 0) {
     if (!_moments.empty() && _moments.back().step > _step) { // a new future, from here
+      if (Kept* steps = _options.record.empty() ? nullptr : _recording.find("steps"); steps && steps->list()) {
+        // What was undone is no part of the run that is written down either.
+        for (std::int64_t last = _moments.back().step; last > _step && !steps->list()->empty(); steps->list()->pop_back())
+          last -= read_step(steps->list()->back()).times;
+      }
       while (!_moments.empty() && _moments.back().step > _step) {
         _moments_size -= _moments.back().kept.size();
         _moments.pop_back();
@@ -353,7 +461,7 @@ void Player::go_to(std::int64_t step) {
   _paused = true;
   _fresh = true;
   _step = at->step;
-  tell(_game, msg::Recall{at->kept});
+  recall(at->kept);
   step_game(0);
 }
 
@@ -376,14 +484,20 @@ void Player::drive(const msg::Drive& d) {
   if (d.what == "pause") _paused = true;
   if (d.what == "play") _paused = false;
   if (d.what == "goto") go_to(d.to);
-  if (d.what == "back") go_to(_step - 1);
+  if (d.what == "back") {
+    // To the moment before this one. Where a picture took several updates, that is more than one
+    // step away, and one step back would be this same moment again.
+    const auto now = std::lower_bound(_moments.begin(), _moments.end(), _step,
+                                      [](const Moment& m, std::int64_t s) { return m.step < s; });
+    go_to(now == _moments.begin() ? _step : std::prev(now)->step);
+  }
   if (d.what == "step") {
     _paused = true;
     if (!_moments.empty() && _moments.back().step > _step) go_to(_step + 1);
     else step_game(1);
   }
   if (d.what == "again") {
-    tell(_game, msg::Recall{as_bytes(Kept(Kept::Map{}).to_bytes())});
+    recall(as_bytes(Kept(Kept::Map{}).to_bytes()));
     _paused = false;
     _fresh = true;
   }
@@ -483,6 +597,8 @@ int Player::run() {
   _seed = _options.seed;
   if (_seed == 0) SDL_GetCurrentTime(&_seed);
   begin();
+  if (!_screen->wished())
+    throw std::runtime_error("The game did not begin: it was told to, and asked for no window to be shown in.");
   if (_options.workbench) open_workbench(true);
   if (!_options.headless) _dt = 1 / std::clamp(std::round(_screen->refresh_rate()), 50.0, 240.0);
 
@@ -505,12 +621,14 @@ int Player::run() {
     if (times > 6) times = 1, gathered = 0; // it was stopped in a debugger, or asleep
     if (_options.headless) times = 1;
 
-    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && _replayed >= _replay.size();
+    if (_conductor->woken()) _woken = true; // kept while it is hidden or paused, for when it goes on
+    const bool still = _screen->game.picture.rests && _screen->game.events.empty() && !_fresh && !_woken && !_clock.news(_played) && _replayed >= _replay.size();
     const bool stands = _paused || _screen->hidden();
     _sounder->pause(stands);
-    if (stands) _screen->game.events.clear();
+    // What is done in the meantime is not for the game, but what is let go is up when it goes on.
+    if (stands) std::erase_if(_screen->game.events, [](const msg::InputEvent& e) { return !lets_go(e); });
     else if (still && !_options.headless) {}
-    else if (times > 0) step_game(times);
+    else if (times > 0) _woken = false, step_game(times);
     if (_bench_open && (times > 0 || _options.headless)) step_workbench();
 
     for (msg::Note& n : std::exchange(_conductor->notes, {})) {
@@ -519,9 +637,7 @@ int Player::run() {
     }
     if (_conductor->quit) break;
     if (!_replay.empty() && _replayed >= _replay.size() && !std::exchange(ended_replay, true)) {
-      std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
-                  fingerprint(held_by(_bus, _game).kept).c_str());
-      std::fflush(stdout);
+      say_where_it_ends();
       if (_options.headless && _options.picture.empty()) break;
     }
 
@@ -549,10 +665,14 @@ int Player::run() {
       (void)_wait.after_turn(0);
     } else if ((still || stands) && !_bench_open && over.empty()) {
       // Nothing moves. The wait ends when the player does something; while the game is being made
-      // it also ends ten times a second, to look whether its code changed.
+      // it also ends ten times a second, to look whether its code changed. What the player does comes
+      // to SDL alone on Linux, and to nothing that can be waited on, so there it is looked for.
       const bool expects = developing() || _scripted < _options.script.size() || _options.after > 0;
-      if (expects) (void)_wait.after_turn(100);
-      else (void)_wait.after_turn();
+      // And with the next minute, unless it stands: then it is told as it goes on.
+      if (!waits_for_the_window) (void)_wait.after_turn(15);
+      else if (expects) (void)_wait.after_turn(100);
+      else if (stands) (void)_wait.after_turn();
+      else (void)_wait.after_turn(1 + std::int64_t(_clock.seconds_left(_played) * 1000));
       gathered = step_ms; // what was slept through is not caught up with
       _played += (now_ms() - std::exchange(last, now_ms())) / 1000;
     } else if (draw) {
@@ -563,14 +683,14 @@ int Player::run() {
     _bus.drain_until_idle();
   }
 
+  // Before the states hear that it is over, as a run done again is told of before it goes on.
+  if (!_options.record.empty() || (!_replay.empty() && !ended_replay)) say_where_it_ends();
   tell(_game, msg::Closing{});
   for (msg::Note& n : std::exchange(_conductor->notes, {})) write_down(std::move(n));
   if (!_options.record.empty()) {
     std::ofstream out(_options.record, std::ios::binary);
     const std::string bytes = _recording.to_bytes();
     out.write(bytes.data(), std::streamsize(bytes.size()));
-    std::printf("The run ends at step %lld, in state %s\n", static_cast<long long>(_step),
-                fingerprint(held_by(_bus, _game).kept).c_str());
   }
   const Kept ended = now();
   const Kept* trouble = ended.find("trouble");
